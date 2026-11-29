@@ -1,7 +1,7 @@
 # Build the web shell and set builder
 
 - Created at: 2026. 11. 29.
-- Status: Backlog
+- Status: Finished
 - Updated at: 2026. 11. 29.
 
 ## Short description
@@ -34,6 +34,8 @@ Do not create solve/session/stats routes or templates; task 005 owns those files
 ## Logs
 
 - 2026. 11. 29. [Comment] Task created by the planning agent.
+- 2026. 11. 29. [Comment] Task claimed in worktree `wt-task004` on branch `task/004-web-shell`; implementing M3.1–M3.2 only.
+- 2026. 11. 29. [Verification] `python -m pytest` 54 passed (20 new web tests); `python -m ruff check .` clean. `python -m chess_puzzles.web` smoke: `/health` returned `{"status":"ok"}` and `/` returned 200 with a temp HOME. M3.1/M3.2 marked `[Done]`; flagged the data-layer commit issue in comms without changing data code.
 
 ## Comments
 

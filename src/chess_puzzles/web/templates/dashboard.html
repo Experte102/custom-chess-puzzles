@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Dashboard &middot; Chess Puzzles{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+<p>Build a training set, then repeat it until every puzzle reaches your mastery target.</p>
+
+<section class="card">
+  <h2>Your sets</h2>
+  <p><strong>{{ set_count }}</strong> saved set{{ '' if set_count == 1 else 's' }}.</p>
+  {% if latest_sets %}
+  <ul>
+    {% for training_set in latest_sets %}
+    <li><a href="/sets/{{ training_set['set_id'] }}">{{ training_set['name'] }}</a></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>No sets yet. Start with a new set below.</p>
+  {% endif %}
+  <p class="actions">
+    <a class="button" href="/sets">Browse sets</a>
+    <a class="button" href="/sets/new">Create a set</a>
+  </p>
+</section>
+
+<section class="card">
+  <h2>How it works</h2>
+  <ol>
+    <li>Choose a count, rating range, themes, seed, and mastery target.</li>
+    <li>Save the set; the same seed always selects the same puzzles.</li>
+    <li>Solve each puzzle correctly several times in a row to graduate it.</li>
+  </ol>
+  <p>Training and statistics pages are added in a later update.</p>
+</section>
+{% endblock %}

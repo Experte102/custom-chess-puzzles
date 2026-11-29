@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}New set &middot; Chess Puzzles{% endblock %}
+{% block content %}
+<h1>New training set</h1>
+{% if error %}
+<p class="error" role="alert">{{ error }}</p>
+{% endif %}
+<form class="card" method="post" action="/sets/new">
+  <p class="field">
+    <label for="name">Name</label>
+    <input id="name" name="name" type="text" value="{{ values.get('name', '') }}"
+           placeholder="My tactics set">
+  </p>
+  <p class="field">
+    <label for="count">Puzzle count</label>
+    <input id="count" name="count" type="number" min="1" required
+           value="{{ values.get('count', defaults['count']) }}">
+  </p>
+  <p class="field">
+    <label for="rating_min">Minimum rating (optional)</label>
+    <input id="rating_min" name="rating_min" type="number"
+           value="{{ values.get('rating_min', '') }}">
+  </p>
+  <p class="field">
+    <label for="rating_max">Maximum rating (optional)</label>
+    <input id="rating_max" name="rating_max" type="number"
+           value="{{ values.get('rating_max', '') }}">
+  </p>
+  <p class="field">
+    <label for="themes">Themes (comma-separated, optional)</label>
+    <input id="themes" name="themes" type="text"
+           value="{{ values.get('themes', '') }}" placeholder="fork, pin">
+  </p>
+  <p class="field">
+    <label for="seed">Seed</label>
+    <input id="seed" name="seed" type="number" required
+           value="{{ values.get('seed', defaults['seed']) }}">
+  </p>
+  <p class="field">
+    <label for="mastery_target">Mastery target (correct solves in a row)</label>
+    <input id="mastery_target" name="mastery_target" type="number" min="1" required
+           value="{{ values.get('mastery_target', defaults['mastery_target']) }}">
+  </p>
+  <p class="actions">
+    <button type="submit">Save set</button>
+    <a href="/sets">Cancel</a>
+  </p>
+</form>
+{% endblock %}
