@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Solve &middot; {{ training_set['name'] }} &middot; Chess Puzzles{% endblock %}
+{% block content %}
+<h1>Solve &mdash; {{ training_set['name'] }}</h1>
+<p><a href="/sets/{{ training_set['set_id'] }}">&larr; Back to set</a></p>
+
+<section class="card solve-card">
+  <p class="session-line">
+    Session {{ session_id }} &middot;
+    {% if puzzle %}puzzle <strong data-puzzle-id>{{ puzzle['puzzle_id'] }}</strong> ({{ state['index'] + 1 }}/{{ state['queue'] | length }}) &middot;{% endif %}
+    streak <strong data-streak>{{ progress['correct_streak'] | default(0, true) }}</strong>
+    / {{ target }}
+  </p>
+
+  {% if feedback %}
+  <div class="feedback {{ feedback['kind'] }}" role="status" data-feedback="{{ feedback['kind'] }}">
+    <strong>{{ feedback['title'] }}</strong> {{ feedback['detail'] }}
+  </div>
+  {% endif %}
+
+  {% if puzzle %}
+  <div class="board-wrap">
+    <div class="board" data-fen="{{ fen }}" data-session-id="{{ session_id }}"
+         data-player-color="{{ 'white' if fen and fen.split()[1] == 'w' else 'black' }}">
+      {% for row in board_rows %}
+      <div class="board-row" data-rank="{{ row['rank'] }}">
+        <span class="rank-label">{{ row['rank'] }}</span>
+        {% for square in row['squares'] %}
+        <button type="button"
+                class="square {{ square['tone'] }}{% if square['occupied'] %} occupied{% endif %}"
+                data-square="{{ square['name'] }}"
+                data-piece="{{ 1 if square['occupied'] else 0 }}"
+                data-color="{{ square['color'] }}"
+                aria-label="{{ square['name'] }} {{ square['glyph'] if square['glyph'] else 'empty' }}">{{ square['glyph'] }}</button>
+        {% endfor %}
+      </div>
+      {% endfor %}
+      <div class="board-row file-row">
+        <span class="rank-label"></span>
+        {% for file in file_labels %}<span class="file-label">{{ file }}</span>{% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <p class="hint">Click a piece, then click its destination. You are playing
+    {{ 'white' if fen and fen.split()[1] == 'w' else 'black' }}.</p>
+
+  <form id="move-form" method="post" action="/sets/{{ training_set['set_id'] }}/solve/move" class="move-form">
+    <input type="hidden" name="session_id" value="{{ session_id }}">
+    <input type="hidden" name="move" id="move-input" value="">
+    <label for="text-move">Move (SAN or UCI)</label>
+    <input type="text" id="text-move" name="text_move" placeholder="e.g. e5 or e7e5" autocomplete="off">
+    <button type="submit">Play move</button>
+  </form>
+  <script src="/static/board.js" defer></script>
+
+  {% if show_solution %}
+  <div class="solution" data-solution>
+    <strong>Remaining solution:</strong>
+    <span data-solution-uci>{{ solution_uci | join(' ') }}</span>
+    ({{ solution_san | join(' ') }})
+  </div>
+  {% endif %}
+  {% else %}
+  <p class="empty-session">No puzzles left in this session.</p>
+  {% endif %}
+
+  {% if complete %}
+  <p class="actions">
+    <a class="button" href="/sessions/{{ session_id }}/summary">View session summary</a>
+    <a class="button" href="/sets/{{ training_set['set_id'] }}/solve">Start a new session</a>
+  </p>
+  {% endif %}
+</section>
+{% endblock %}

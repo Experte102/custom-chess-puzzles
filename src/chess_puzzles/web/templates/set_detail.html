@@ -5,6 +5,22 @@
 <p><a href="/sets">&larr; All sets</a></p>
 
 <section class="card">
+  <h2>Training</h2>
+  <p class="actions">
+    <a class="button" href="/sets/{{ training_set['set_id'] }}/solve">Start or resume training</a>
+  </p>
+  {% if sessions %}
+  <h3>Sessions</h3>
+  <ul>
+    {% for session in sessions %}
+    <li><a href="/sessions/{{ session['session_id'] }}/summary">Session {{ session['session_id'] }}</a>
+        &mdash; {{ session['solved'] }}/{{ session['puzzles_attempted'] }} solved</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+<section class="card">
   <h2>Set details</h2>
   <dl class="details">
     <dt>Set ID</dt><dd>{{ training_set['set_id'] }}</dd>

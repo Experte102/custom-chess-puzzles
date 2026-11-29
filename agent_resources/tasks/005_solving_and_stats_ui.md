@@ -1,7 +1,7 @@
 # Add solving and stats pages
 
 - Created at: 2026. 11. 29.
-- Status: Backlog
+- Status: Finished
 - Updated at: 2026. 11. 29.
 
 ## Short description
@@ -32,6 +32,8 @@ Implement in `src/chess_puzzles/web/` using the app factory from task 004 and co
 ## Logs
 
 - 2026. 11. 29. [Comment] Task created by the planning agent.
+- 2026. 11. 29. [Comment] Task 005 claimed in worktree `wt-task005` on branch `task/005-solving-ui`; implementing M3.3–M3.5.
+- 2026. 11. 29. [Verification] Full suite `.\.venv\Scripts\python -m pytest`: 65 passed; `.\.venv\Scripts\python -m ruff check .`: clean. HTTP tests cover fixture solving, automatic replies, mistakes/solution reveal, SAN fallback, resume, summary, and seeded stats. M3.3–M3.5 marked [Done]; M3 status Done.
 
 ## Comments
 

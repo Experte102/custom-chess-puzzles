@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Puzzle {{ puzzle['puzzle_id'] }} &middot; Chess Puzzles{% endblock %}
+{% block content %}
+<h1>Puzzle {{ puzzle['puzzle_id'] }}</h1>
+<p><a href="/stats">&larr; Statistics</a></p>
+
+<section class="card">
+  <dl class="details">
+    <dt>Rating</dt><dd data-puzzle-rating>{{ puzzle['rating'] }}</dd>
+    <dt>Themes</dt><dd>{{ puzzle['themes'] | join(', ') or 'none' }}</dd>
+    <dt>Attempts</dt><dd data-history="attempts">{{ history['attempts'] }}</dd>
+    <dt>Solved</dt><dd data-history="solved">{{ history['solved'] }}</dd>
+    <dt>Accuracy</dt><dd data-history="accuracy">{{ '%.1f' | format(history['accuracy'] * 100) }}%</dd>
+    <dt>Solution</dt><dd>{{ solution_san | join(' ') }}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Attempts</h2>
+  {% if history['history'] %}
+  <table>
+    <thead><tr><th>When</th><th>Result</th><th>Moves played</th><th>Duration</th><th>Session</th></tr></thead>
+    <tbody>
+      {% for record in history['history'] %}
+      <tr data-attempt-id="{{ record['attempt_id'] }}">
+        <td>{{ record['occurred_at'] }}</td>
+        <td>{{ 'solved' if record['solved'] else 'failed' }}</td>
+        <td>{{ record['moves_played'] | join(' ') }}</td>
+        <td>{{ record['duration_ms'] }} ms</td>
+        <td><a href="/sessions/{{ record['session_id'] }}/summary">{{ record['session_id'] }}</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No attempts recorded for this puzzle.</p>
+  {% endif %}
+</section>
+{% endblock %}

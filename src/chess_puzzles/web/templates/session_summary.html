@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Session {{ summary['session_id'] }} &middot; Chess Puzzles{% endblock %}
+{% block content %}
+<h1>Session {{ summary['session_id'] }} summary</h1>
+{% if training_set %}<p>Set: <a href="/sets/{{ training_set['set_id'] }}">{{ training_set['name'] }}</a></p>{% endif %}
+
+<section class="card">
+  <dl class="details summary-details">
+    <dt>Started</dt><dd data-summary="started_at">{{ summary['started_at'] }}</dd>
+    <dt>Finished</dt><dd data-summary="finished_at">{{ summary['finished_at'] }}</dd>
+    <dt>Attempts</dt><dd data-summary="puzzles_attempted">{{ summary['puzzles_attempted'] }}</dd>
+    <dt>Solved</dt><dd data-summary="solved">{{ summary['solved'] }}</dd>
+    <dt>Failed</dt><dd data-summary="failed">{{ summary['failed'] }}</dd>
+    <dt>Accuracy</dt><dd data-summary="accuracy">{{ '%.1f' | format(summary['accuracy'] * 100) }}%</dd>
+    <dt>Duration</dt><dd data-summary="duration_ms">{{ summary['duration_ms'] }} ms</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Graduated puzzles</h2>
+  {% if graduated %}
+  <ul data-graduated>
+    {% for item in graduated %}
+    <li><a href="/stats/puzzles/{{ item['puzzle_id'] }}">{{ item['puzzle_id'] }}</a>
+        &mdash; {{ item['correct_streak'] }} correct in a row</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p data-graduated>No puzzles graduated yet.</p>
+  {% endif %}
+  <p class="actions">
+    <a class="button" href="/sets/{{ summary['set_id'] }}">Back to set</a>
+    <a class="button" href="/sets/{{ summary['set_id'] }}/solve?session_id={{ summary['session_id'] }}">Continue session</a>
+    <a class="button" href="/stats">Statistics</a>
+  </p>
+</section>
+{% endblock %}
