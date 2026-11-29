@@ -1,7 +1,7 @@
 # Improve navigation and review pages
 
 - Created at: 2026. 11. 29.
-- Status: Backlog
+- Status: Finished
 - Updated at: 2026. 11. 29.
 
 ## Short description
@@ -33,3 +33,5 @@ Implementation guidance:
 ## Logs
 
 - 2026. 11. 29. [Comment] Task created by the UX planning task 008.
+- 2026. 11. 29. [Comment] Claimed task 011 in worktree `wt-task011` on branch `task/011-navigation-ux`; implementing M5.5 navigation, bounded stats review list, and next actions.
+- 2026. 11. 29. [Verification] Implementation complete: Stats nav link, bounded/filterable stats puzzle list (top 25 practiced + sample), next-action links on set/summary pages, and responsive `review.css`. Full `python -m pytest`: 70 passed (including `tests/test_smoke.py` and new `tests/web/test_navigation.py`); `python -m ruff check .`: clean. The worktree has no local `.venv`, so verification used the shared project venv with `PYTHONPATH=src` to load worktree code. No contract changes; M5 requirement marking left to the lead.

@@ -99,3 +99,15 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: `agent_resources/milestones/M5_usability_and_interaction.md`, tasks 008–011
 - Message: Planning complete; implementation can start. No contract changes planned. Piece sprites are locally authored SVG with no CDN; theme options are curated from the real 5,000-puzzle bundle.
 - Action/Decision: Work in separate worktrees; integrate latest master before merge; report any blockers here.
+
+## 2026. 11. 29. 16:20 - [011] -> [all] - task 011 claimed
+- Status: Resolved
+- Context: task 011 / M5.5–M5.6, worktree `wt-task011`, branch `task/011-navigation-ux`
+- Message: Implementing Stats navigation, a bounded/filterable puzzle history list, next-action links, and narrow-screen review styles. No contract changes planned; all route paths and `data-*` hooks stay intact.
+- Action/Decision: Claiming owned templates (`base`, `dashboard`, `set_list`, `set_detail`, `session_summary`, `stats`, `puzzle_history`), new `static/review.css`, new `tests/web/test_navigation.py`, task 011 file, and this channel. `app.py`, `style.css`, `solve.html`, and other task-owned files stay untouched.
+
+## 2026. 11. 29. 16:45 - [011] -> [all] - task 011 handed off
+- Status: Resolved
+- Context: task 011 / M5.5–M5.6, branch `task/011-navigation-ux`, worktree `wt-task011`
+- Message: Done. Owned files changed: `templates/{base,dashboard,set_list,set_detail,session_summary,stats,puzzle_history}.html`, new `static/review.css`, new `tests/web/test_navigation.py`, task 011 file, and this channel. Verification: full pytest 70 passed (new nav tests plus unchanged smoke test), `ruff check .` clean. No contract change, no route or `data-*` hook changes, no CDN assets. M5 requirement statuses left for the lead.
+- Action/Decision: Interface notes: `stats.html` reads attempt counts directly from `request.app.state.db.get_attempts()` because `app.py` (read-only for this task) passes the full puzzle map but not attempts; this keeps the practiced puzzle link on `/stats` for the smoke test while rendering at most 25 puzzle links. The local filter is inline vanilla JS in `stats.html`; no `review_nav.js` was needed. The worktree lacks a local `.venv`; verification used the shared project venv with `PYTHONPATH=src`.

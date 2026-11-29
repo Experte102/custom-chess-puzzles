@@ -1,12 +1,26 @@
 {% extends "base.html" %}
 {% block title %}{{ training_set['name'] }} &middot; Chess Puzzles{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/review.css">{% endblock %}
 {% block content %}
 <h1>{{ training_set['name'] }}</h1>
 <p><a href="/sets">&larr; All sets</a></p>
 
 <section class="card">
+  <h2>Next steps</h2>
+  <p class="actions review-actions">
+    <a class="button" href="/sets/{{ training_set['set_id'] }}/solve">Continue training</a>
+    {% if sessions %}
+    {% set latest_session = sessions | last %}
+    <a class="button" href="/sessions/{{ latest_session['session_id'] }}/summary">Review latest session</a>
+    {% endif %}
+    <a class="button" href="/sets">Back to sets</a>
+    <a class="button" href="/stats">Statistics</a>
+  </p>
+</section>
+
+<section class="card">
   <h2>Training</h2>
-  <p class="actions">
+  <p class="actions review-actions">
     <a class="button" href="/sets/{{ training_set['set_id'] }}/solve">Start or resume training</a>
   </p>
   {% if sessions %}
@@ -39,6 +53,7 @@
   <h2>Progress</h2>
   <p><strong>{{ graduated_count }}</strong> of {{ progress | length }} recorded puzzles graduated.</p>
   {% if progress %}
+  <div class="review-table-scroll">
   <table>
     <thead>
       <tr>
@@ -61,6 +76,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <p>No attempts recorded yet.</p>
   {% endif %}
