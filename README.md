@@ -6,7 +6,7 @@ No puzzle generation, no downloads, no account setup: start the app and solve.
 
 ## Features
 
-- Bundled puzzle database (5,000+ puzzles, CC0 from Lichess), auto-loaded on first launch.
+- Bundled puzzle database (5,000 curated puzzles, CC0 from Lichess), auto-loaded on first launch.
 - Set builder: choose count *n*, rating range, themes, random seed, and mastery threshold.
 - Mastery loop: correct solves build a streak; a mistake resets it and requeues the puzzle.
 - Stats: per-puzzle history and accuracy, session summaries, theme/rating breakdown, streaks, and personal bests.
@@ -31,7 +31,7 @@ The local database is created automatically on first launch. No import step is n
 .\.venv\Scripts\python -m ruff check .
 ```
 
-Health check while the server runs: <http://127.0.0.1:8000/health> returns `{"status":"ok"}`. See [agent_resources/testing_logging_debugging.md](agent_resources/testing_logging_debugging.md) for details.
+Health check while the server runs: <http://127.0.0.1:8000/health> returns `{"status":"ok"}`. The automated `tests/test_smoke.py` covers the same HTTP flow from a fresh temporary database using the real committed bundle; it needs no network or import step. See [agent_resources/testing_logging_debugging.md](agent_resources/testing_logging_debugging.md) for details.
 
 ## Layout
 

@@ -1,7 +1,7 @@
 # Verify end to end and finalize user docs
 
 - Created at: 2026. 11. 29.
-- Status: Backlog
+- Status: Finished
 - Updated at: 2026. 11. 29.
 
 ## Short description
@@ -29,6 +29,12 @@ Review and update `README.md` and `agent_resources/testing_logging_debugging.md`
 ## Logs
 
 - 2026. 11. 29. [Comment] Task created by the planning agent.
+- 2026. 11. 29. [Comment] Task claimed in worktree `wt-task006` on branch `task/006-final-verification`; starting M4.1–M4.3.
+- 2026. 11. 29. [Verification] Added `tests/test_smoke.py`: fresh temporary DB, real committed bundle (5,000 puzzles), fixed seed 17/count 1, `/health`, set creation, solve via known bundle line, session summary, and `/stats` attempt assertions. No network or monkeypatched fixture bundle. Targeted run passed.
+- 2026. 11. 29. [Verification] Environment created with the documented `python -m venv .venv` and `.\.venv\Scripts\python -m pip install -e ".[dev]"`. Documented full commands run successfully: `.\.venv\Scripts\python -m pytest` (67 passed, one non-blocking Starlette/httpx deprecation warning from dependencies) and `.\.venv\Scripts\python -m ruff check .` (All checks passed).
+- 2026. 11. 29. [Verification] Real server smoke: ran `python -m chess_puzzles.web` with a temporary HOME/USERPROFILE (no env override exists in the app), confirmed `/health` returned `{"status":"ok"}` and `/` returned 200, and confirmed the temp `.chess_puzzles/puzzles.db` was created. Process stopped and temp directory removed; the default user DB was untouched.
+- 2026. 11. 29. [Docs] Corrected README bundle count to exactly 5,000 puzzles; aligned README and `testing_logging_debugging.md` with the automated smoke test and verified commands; marked M1–M4 `Done` in `milestones_specification.md` with a dated changelog line.
+- 2026. 11. 29. [Result] M4.1–M4.3 accepted and prepended `[Done]`; M4 status `Done`. No blockers or scope deviations.
 
 ## Comments
 
