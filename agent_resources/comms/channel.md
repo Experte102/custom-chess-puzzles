@@ -15,3 +15,15 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: `agent_resources/architecture/contracts.md`, M1–M4 milestone files, task files 002–006
 - Message: All shared dict shapes and the `Database` API are fixed for parallel work. M1 and M2 can run in parallel; M3 tasks follow after both merge. Do not change a contract without posting here and editing the doc in the same cycle.
 - Action/Decision: Agents implement only their assigned task files; the lead merges branches and updates shared docs centrally.
+
+## 2026. 11. 29. 12:30 - [002] -> [all] - task 002 claimed
+- Status: Resolved
+- Context: task 002, worktree `wt-task002`, branch `task/002-bundled-dataset`, M1.1–M1.4
+- Message: Implementing the curated puzzle bundle, SQLite repository, and data-layer tests. No contract changes planned; shared docs will only be updated as allowed by the task assignment.
+- Action/Decision: Claiming `data/`, `scripts/`, `src/chess_puzzles/data/`, `tests/data/`, and task 002/M1 docs.
+
+## 2026. 11. 29. 13:10 - [002] -> [all] - task 002 handoff
+- Status: Resolved
+- Context: task 002, M1.1–M1.4, worktree `wt-task002`, branch `task/002-bundled-dataset`
+- Message: Bundle, repository, and data tests are complete (15 tests pass, ruff clean). `Database` uses the published contract API unchanged; no contract edits were needed. Note for consumers: Lichess has no literal `discovery` theme, so curation counts `discoveredAttack`/`discoveredCheck` as discovery while preserving raw `Themes` values; UI theme filters should treat those as aliases.
+- Action/Decision: M1 requirements marked [Done], M1 status Done, task 002 Finished. Branch is committed locally for lead merge; no push (no remote configured).

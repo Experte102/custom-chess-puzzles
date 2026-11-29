@@ -1,7 +1,7 @@
 # Bundle the puzzle dataset and build local storage
 
 - Created at: 2026. 11. 29.
-- Status: Backlog
+- Status: Finished
 - Updated at: 2026. 11. 29.
 
 ## Short description
@@ -39,6 +39,9 @@ All shapes follow [contracts.md](../architecture/contracts.md). Use plain dicts;
 ## Logs
 
 - 2026. 11. 29. [Comment] Task created by the planning agent.
+- 2026. 11. 29. [Comment] Started in worktree `wt-task002` on branch `task/002-bundled-dataset`; implementing M1.1–M1.4.
+- 2026. 11. 29. [Verification] Downloaded the CC0 source once to the approved temp folder; curated 5,000 unique valid puzzles (1000/1500/1500/1000 by rating band) into `data/puzzles.csv.zst` (337,311 bytes), with all original CSV fields preserved. Re-running `scripts/curate_puzzles.py` with seed 20261129 produced the identical SHA-256 (`AED118A54D73F547E3426724F037D4941CFD92022C3AA56C8993BE85F37D848E`). Lichess has no literal `discovery` theme; `discoveredAttack`/`discoveredCheck` are counted as discovery for selection and verification while raw theme values stay unchanged (documented in the script, `data/README.md`, and the M1 changelog).
+- 2026. 11. 29. [Verification] In `.venv`: `python -m pytest` → 15 passed; `ruff check .` → all checks passed. Covers every committed puzzle, idempotent initialization, seeded/filter/no-match queries, and set/progress/attempt/session/session-state round-trips.
 
 ## Comments
 
