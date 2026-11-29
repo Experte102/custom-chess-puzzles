@@ -1,0 +1,7 @@
+<svg viewBox="0 0 45 45" role="img" aria-label="white pawn">
+  <g fill="#f7f7f2" stroke="#20242a" stroke-width="1.6" stroke-linejoin="round">
+    <circle cx="22.5" cy="11" r="5.5"/>
+    <path d="M18 16h9l3 13H15z"/>
+    <path d="M12 29h21v5H12z"/>
+  </g>
+</svg>

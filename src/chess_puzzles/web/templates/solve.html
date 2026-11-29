@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Solve &middot; {{ training_set['name'] }} &middot; Chess Puzzles{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/board.css">
+{% endblock %}
 {% block content %}
 <h1>Solve &mdash; {{ training_set['name'] }}</h1>
 <p><a href="/sets/{{ training_set['set_id'] }}">&larr; Back to set</a></p>
@@ -21,29 +24,52 @@
   {% if puzzle %}
   <div class="board-wrap">
     <div class="board" data-fen="{{ fen }}" data-session-id="{{ session_id }}"
-         data-player-color="{{ 'white' if fen and fen.split()[1] == 'w' else 'black' }}">
+         data-player-color="{{ player_color }}" data-orientation="{{ player_color }}"
+         data-last-move="{{ last_move_uci or '' }}">
+      <div class="board-row file-row file-row-top">
+        <span class="rank-label"></span>
+        {% for file in display_file_labels %}<span class="file-label">{{ file }}</span>{% endfor %}
+        <span class="rank-label"></span>
+      </div>
       {% for row in board_rows %}
       <div class="board-row" data-rank="{{ row['rank'] }}">
         <span class="rank-label">{{ row['rank'] }}</span>
         {% for square in row['squares'] %}
         <button type="button"
-                class="square {{ square['tone'] }}{% if square['occupied'] %} occupied{% endif %}"
+                class="square {{ square['tone'] }}{% if square['occupied'] %} occupied{% endif %}{% if square['last_move'] %} last-move{% endif %}{% if square['in_check'] %} in-check{% endif %}{% if square['promotion'] %} promotion-target{% endif %}"
                 data-square="{{ square['name'] }}"
                 data-piece="{{ 1 if square['occupied'] else 0 }}"
                 data-color="{{ square['color'] }}"
-                aria-label="{{ square['name'] }} {{ square['glyph'] if square['glyph'] else 'empty' }}">{{ square['glyph'] }}</button>
+                data-moves="{{ square['moves'] | join(' ') }}"
+                {% if square['last_move'] %}data-last-move="true"{% endif %}
+                {% if square['in_check'] %}data-check="true"{% endif %}
+                {% if square['promotion'] %}data-promotion="true"{% endif %}
+                draggable="{{ 'true' if square['color'] == player_color else 'false' }}"
+                aria-label="{{ square['name'] }} {{ square['piece_name'] if square['piece_name'] else 'empty' }}">
+          {% if square['sprite'] %}<img class="piece-img" src="/static/pieces/{{ square['sprite'] }}.svg" alt="{{ square['piece_name'] }}" aria-label="{{ square['piece_name'] }}" draggable="false">{% endif %}
+        </button>
         {% endfor %}
+        <span class="rank-label">{{ row['rank'] }}</span>
       </div>
       {% endfor %}
-      <div class="board-row file-row">
+      <div class="board-row file-row file-row-bottom">
         <span class="rank-label"></span>
-        {% for file in file_labels %}<span class="file-label">{{ file }}</span>{% endfor %}
+        {% for file in display_file_labels %}<span class="file-label">{{ file }}</span>{% endfor %}
+        <span class="rank-label"></span>
       </div>
+    </div>
+    <div id="promotion-chooser" class="promotion-chooser" role="dialog"
+         aria-label="Choose promotion piece" hidden>
+      <button type="button" data-promotion-piece="q" aria-label="Promote to queen">Q</button>
+      <button type="button" data-promotion-piece="r" aria-label="Promote to rook">R</button>
+      <button type="button" data-promotion-piece="b" aria-label="Promote to bishop">B</button>
+      <button type="button" data-promotion-piece="n" aria-label="Promote to knight">N</button>
     </div>
   </div>
 
-  <p class="hint">Click a piece, then click its destination. You are playing
-    {{ 'white' if fen and fen.split()[1] == 'w' else 'black' }}.</p>
+  <p class="hint">Click a piece, then a highlighted destination, or drag a piece to move it.
+    You are playing {{ player_color }}. Tab to a square and press Enter to select it;
+    the SAN/UCI field below also accepts keyboard entry.</p>
 
   <form id="move-form" method="post" action="/sets/{{ training_set['set_id'] }}/solve/move" class="move-form">
     <input type="hidden" name="session_id" value="{{ session_id }}">
@@ -53,6 +79,20 @@
     <button type="submit">Play move</button>
   </form>
   <script src="/static/board.js" defer></script>
+
+  <section class="move-history" aria-label="Move history">
+    <h2>Moves played</h2>
+    <ol class="move-list" data-move-list aria-label="Moves played">
+      {% for move in move_list %}
+      <li class="move {{ move['actor'] }}{% if move.get('latest') %} latest{% endif %}"
+          data-san="{{ move['san'] }}" data-uci="{{ move['uci'] }}"
+          {% if move.get('latest') %}data-latest-move aria-current="true"{% endif %}>
+        <span class="move-actor">{{ 'Opponent' if move['actor'] == 'opponent' else 'You' }}</span>
+        <span class="move-san">{{ move['san'] }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
 
   {% if show_solution %}
   <div class="solution" data-solution>

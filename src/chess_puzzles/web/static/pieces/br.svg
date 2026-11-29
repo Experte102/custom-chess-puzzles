@@ -1,0 +1,7 @@
+<svg viewBox="0 0 45 45" role="img" aria-label="black rook">
+  <g fill="#262a31" stroke="#0c0e12" stroke-width="1.8" stroke-linejoin="round">
+    <path d="M10 9h6v4h4v-4h5v4h4v-4h6v12H10z"/>
+    <path d="M13 21h19l3 11H10z"/>
+    <path d="M9 32h27v5H9z"/>
+  </g>
+</svg>

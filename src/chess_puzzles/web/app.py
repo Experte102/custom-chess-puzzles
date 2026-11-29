@@ -33,9 +33,13 @@ FORM_DEFAULTS: dict[str, str | int] = {
     "seed": 0,
     "mastery_target": 3,
 }
-PIECE_GLYPHS = {
-    "K": "♔", "Q": "♕", "R": "♖", "B": "♗", "N": "♘", "P": "♙",
-    "k": "♚", "q": "♛", "r": "♜", "b": "♝", "n": "♞", "p": "♟",
+PIECE_NAMES = {
+    "K": "king",
+    "Q": "queen",
+    "R": "rook",
+    "B": "bishop",
+    "N": "knight",
+    "P": "pawn",
 }
 UCI_PATTERN = re.compile(r"[a-h][1-8][a-h][1-8][qrbn]?", re.IGNORECASE)
 FILE_LABELS = tuple("abcdefgh")
@@ -67,26 +71,113 @@ def _elapsed_ms(started_at: str | None, finished_at: str) -> int:
     return max(0, int((end - start).total_seconds() * 1000))
 
 
-def _board_rows(fen: str) -> list[dict]:
-    """Build server-rendered board squares (rank 8 first) from a FEN."""
+def _player_color(fen: str) -> str:
+    """Return the side to move; the solve view always shows that side."""
+    return "white" if fen.split()[1] == "w" else "black"
+
+
+def _board_rows(fen: str, last_move_uci: str | None = None) -> list[dict]:
+    """Build board squares from the player's perspective, with play hints."""
     board = chess.Board(fen)
+    player_color = _player_color(fen)
+    ranks = range(8) if player_color == "black" else range(7, -1, -1)
+    files = range(7, -1, -1) if player_color == "black" else range(8)
+
+    legal_by_square: dict[int, list[str]] = {}
+    promotion_targets: set[int] = set()
+    for move in board.legal_moves:
+        if board.color_at(move.from_square) == board.turn:
+            legal_by_square.setdefault(move.from_square, []).append(move.uci())
+            if move.promotion is not None:
+                promotion_targets.add(move.to_square)
+
+    last_move = None
+    if last_move_uci:
+        try:
+            candidate = chess.Move.from_uci(last_move_uci)
+        except ValueError:
+            candidate = None
+        if candidate is not None:
+            last_move = candidate
+    check_square = board.king(board.turn) if board.is_check() else None
+
     rows = []
-    for rank in range(7, -1, -1):
+    for rank in ranks:
         squares = []
-        for file_index in range(8):
+        for file_index in files:
             square = chess.square(file_index, rank)
             piece = board.piece_at(square)
+            symbol = piece.symbol() if piece else ""
+            moves = legal_by_square.get(square, [])
             squares.append(
                 {
                     "name": chess.square_name(square),
-                    "glyph": PIECE_GLYPHS.get(piece.symbol(), "") if piece else "",
+                    "sprite": (
+                        ("w" if piece.color else "b") + symbol.lower()
+                        if piece
+                        else ""
+                    ),
+                    "piece_name": (
+                        f"{'white' if piece.color else 'black'} "
+                        f"{PIECE_NAMES[symbol.upper()]}"
+                        if piece
+                        else ""
+                    ),
                     "occupied": piece is not None,
                     "color": ("white" if piece.color else "black") if piece else "",
                     "tone": "light" if (file_index + rank) % 2 == 1 else "dark",
+                    "moves": moves,
+                    "last_move": bool(
+                        last_move
+                        and square in (last_move.from_square, last_move.to_square)
+                    ),
+                    "in_check": square == check_square,
+                    "promotion": square in promotion_targets
+                    or any(len(uci) == 5 for uci in moves),
                 }
             )
         rows.append({"rank": rank + 1, "squares": squares})
     return rows
+
+
+def _move_list(
+    puzzle: Mapping,
+    player_moves: list[str],
+    *,
+    replies_after: int | None = None,
+    text_tail: str | None = None,
+) -> list[dict]:
+    """Return SAN entries for the line played, marking the most recent move."""
+    board = chess.Board(puzzle["fen"])
+    line = list(puzzle["moves_uci"])
+    entries: list[dict] = []
+
+    def add(uci: str, actor: str) -> bool:
+        try:
+            move = chess.Move.from_uci(uci)
+        except ValueError:
+            return False
+        if move not in board.legal_moves:
+            return False
+        san = board.san(move)
+        board.push(move)
+        entries.append({"san": san, "uci": move.uci(), "actor": actor})
+        return True
+
+    if line:
+        add(line[0], "opponent")
+    reply_limit = len(player_moves) if replies_after is None else replies_after
+    for turn, uci in enumerate(player_moves):
+        if not add(uci, "player"):
+            continue
+        reply_index = 2 * turn + 2
+        if turn < reply_limit and reply_index < len(line):
+            add(line[reply_index], "opponent")
+    if text_tail:
+        entries.append({"san": text_tail, "uci": "", "actor": "player"})
+    if entries:
+        entries[-1]["latest"] = True
+    return entries
 
 
 def _parse_move(raw: str, fen: str) -> chess.Move | None:
@@ -151,8 +242,12 @@ def _prepare_state(db: Database, state: dict) -> dict | None:
     state.setdefault("last_move_at", None)
     if puzzle is None:
         state["board_fen"] = None
+        state["last_move_uci"] = None
     elif not state.get("board_fen"):
         state["board_fen"] = validation.player_start_fen(puzzle)
+        state["last_move_uci"] = puzzle["moves_uci"][0]
+    else:
+        state.setdefault("last_move_uci", puzzle["moves_uci"][0])
     return puzzle
 
 
@@ -277,6 +372,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         feedback: dict | None = None,
         show_solution: bool = False,
         reveal_from: int = 0,
+        move_list: list[dict] | None = None,
         status_code: int = 200,
     ) -> Response:
         puzzle = _prepare_state(database(request), state)
@@ -291,6 +387,13 @@ def create_app(db_path: Path | None = None) -> FastAPI:
                 for index, value in enumerate(_solution_san(puzzle))
                 if index % 2 == 1 and index // 2 >= reveal_from
             ]
+            if move_list is None:
+                move_list = _move_list(puzzle, state.get("player_moves") or [])
+        fen = state.get("board_fen")
+        player_color = _player_color(fen) if fen else "white"
+        display_labels = (
+            FILE_LABELS if player_color == "white" else tuple(reversed(FILE_LABELS))
+        )
         return render(
             request,
             "solve.html",
@@ -299,9 +402,15 @@ def create_app(db_path: Path | None = None) -> FastAPI:
                 "session_id": state.get("session_id"),
                 "state": state,
                 "puzzle": puzzle,
-                "fen": state.get("board_fen"),
-                "board_rows": _board_rows(state["board_fen"]) if state.get("board_fen") else [],
+                "fen": fen,
+                "board_rows": (
+                    _board_rows(fen, state.get("last_move_uci")) if fen else []
+                ),
                 "file_labels": FILE_LABELS,
+                "display_file_labels": display_labels,
+                "player_color": player_color,
+                "last_move_uci": state.get("last_move_uci"),
+                "move_list": move_list or [],
                 "progress": progress,
                 "target": training_set["mastery_target"],
                 "move_count": len(state.get("player_moves") or []),
@@ -510,6 +619,13 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             state["board_fen"] = _position_after_correct_moves(
                 puzzle, len(player_moves)
             ).fen()
+            reply_index = 2 * len(player_moves)
+            line = list(puzzle["moves_uci"])
+            state["last_move_uci"] = (
+                line[reply_index]
+                if reply_index < len(line)
+                else player_moves[-1]
+            )
             db.save_session_state(session_id, state)
             return solve_page(
                 request,
@@ -550,6 +666,19 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             solved,
         )
 
+        attempted_moves = list(partial_moves)
+        text_tail = None
+        if move is not None:
+            attempted_moves.append(move.uci())
+        else:
+            text_tail = raw
+        played_line = _move_list(
+            puzzle,
+            attempted_moves,
+            replies_after=len(partial_moves),
+            text_tail=text_tail,
+        )
+
         if solved:
             feedback = {
                 "kind": "success",
@@ -572,6 +701,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             reveal_from=min(
                 len(partial_moves), len(validation.solution_player_moves(puzzle))
             ),
+            move_list=played_line,
         )
 
     @app.get("/sessions/{session_id}/summary", response_class=HTMLResponse)

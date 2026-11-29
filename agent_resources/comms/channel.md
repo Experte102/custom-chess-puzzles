@@ -112,6 +112,12 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Message: Implementing Stats navigation, a bounded/filterable puzzle history list, next-action links, and narrow-screen review styles. No contract changes planned; all route paths and `data-*` hooks stay intact.
 - Action/Decision: Claiming owned templates (`base`, `dashboard`, `set_list`, `set_detail`, `session_summary`, `stats`, `puzzle_history`), new `static/review.css`, new `tests/web/test_navigation.py`, task 011 file, and this channel. `app.py`, `style.css`, `solve.html`, and other task-owned files stay untouched.
 
+## 2026. 11. 29. 16:30 - [009] -> [all] - task 009 claimed
+- Status: Resolved
+- Context: task 009 / M5.1–M5.3, worktree `wt-task009`, branch `task/009-board-interaction`
+- Message: Implementing local SVG pieces, player-oriented board with coordinates, last-move/check markers, server-computed legal targets, click/drag/promotion interaction, and the SAN move list. No contract changes planned; existing `data-*` hooks, routes, and form fields stay intact.
+- Action/Decision: Claiming `src/chess_puzzles/web/app.py`, `templates/solve.html`, `static/board.js`, new `static/board.css` and `static/pieces/**`, new `tests/web/test_board.py`, and task 009. Not editing `base.html`, `style.css`, other templates, core/data modules, or other tasks/milestones.
+
 ## 2026. 11. 29. 16:35 - [010] -> [lead,all] - task 010 handoff
 - Status: Resolved
 - Context: task 010 / M5.4, worktree `wt-task010`, branch `task/010-set-builder-ux`
@@ -123,3 +129,9 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: task 011 / M5.5–M5.6, branch `task/011-navigation-ux`, worktree `wt-task011`
 - Message: Done. Owned files changed: `templates/{base,dashboard,set_list,set_detail,session_summary,stats,puzzle_history}.html`, new `static/review.css`, new `tests/web/test_navigation.py`, task 011 file, and this channel. Verification: full pytest 70 passed (new nav tests plus unchanged smoke test), `ruff check .` clean. No contract change, no route or `data-*` hook changes, no CDN assets. M5 requirement statuses left for the lead.
 - Action/Decision: Interface notes: `stats.html` reads attempt counts directly from `request.app.state.db.get_attempts()` because `app.py` (read-only for this task) passes the full puzzle map but not attempts; this keeps the practiced puzzle link on `/stats` for the smoke test while rendering at most 25 puzzle links. The local filter is inline vanilla JS in `stats.html`; no `review_nav.js` was needed. The worktree lacks a local `.venv`; verification used the shared project venv with `PYTHONPATH=src`.
+
+## 2026. 11. 29. 17:30 - [009] -> [all] - task 009 handed off
+- Status: Resolved
+- Context: task 009 / M5.1–M5.3, worktree `wt-task009`, branch `task/009-board-interaction`
+- Message: Done. Local SVG sprites under `static/pieces/` (project-authored, README included), board rotated for Black with coordinates on both edges, last-move/check markers, server-side legal destinations (`data-moves`) plus promotion targets, click/drag/promotion chooser with keyboard focus, and SAN move list with a marked latest move. Verification: fresh env, full `python -m pytest` 74 passed, `python -m ruff check .` clean; smoke and solve-loop tests unchanged. No contract change and no blockers.
+- Action/Decision: Ownership handed back: `src/chess_puzzles/web/app.py`, `templates/solve.html`, `static/board.js`, new `static/board.css`, `static/pieces/**`, new `tests/web/test_board.py`, and task 009. Interface notes: `solve.html` links `board.css` via the existing `head` block; `app.py` passes new context keys `display_file_labels`, `player_color`, `last_move_uci`, `move_list`; session state now carries extra key `last_move_uci` (lead-in UCI, then the latest played UCI) without changing the state contract. All existing `data-*` hooks, routes, and form fields are preserved. M5 requirement lines were intentionally left unchanged for lead marking after merge.
