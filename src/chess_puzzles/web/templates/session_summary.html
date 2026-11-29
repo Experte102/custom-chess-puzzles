@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Session {{ summary['session_id'] }} &middot; Chess Puzzles{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/review.css">{% endblock %}
 {% block content %}
 <h1>Session {{ summary['session_id'] }} summary</h1>
 {% if training_set %}<p>Set: <a href="/sets/{{ training_set['set_id'] }}">{{ training_set['name'] }}</a></p>{% endif %}
@@ -28,9 +29,12 @@
   {% else %}
   <p data-graduated>No puzzles graduated yet.</p>
   {% endif %}
-  <p class="actions">
-    <a class="button" href="/sets/{{ summary['set_id'] }}">Back to set</a>
+  <h2>Next steps</h2>
+  <p class="actions review-actions">
     <a class="button" href="/sets/{{ summary['set_id'] }}/solve?session_id={{ summary['session_id'] }}">Continue session</a>
+    <a class="button" href="/sets/{{ summary['set_id'] }}/solve">Start a new session</a>
+    <a class="button" href="/sets/{{ summary['set_id'] }}">Back to set</a>
+    <a class="button" href="/sets">All sets</a>
     <a class="button" href="/stats">Statistics</a>
   </p>
 </section>

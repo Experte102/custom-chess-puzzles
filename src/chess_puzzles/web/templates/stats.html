@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Statistics &middot; Chess Puzzles{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/review.css">{% endblock %}
 {% block content %}
 <h1>Statistics</h1>
 <p><a href="/">&larr; Dashboard</a></p>
@@ -21,6 +22,7 @@
 
 <section class="card">
   <h2>By theme</h2>
+  <div class="review-table-scroll">
   <table>
     <thead><tr><th>Theme</th><th>Attempts</th><th>Solved</th><th>Accuracy</th></tr></thead>
     <tbody>
@@ -36,10 +38,12 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </section>
 
 <section class="card">
   <h2>By rating band</h2>
+  <div class="review-table-scroll">
   <table>
     <thead><tr><th>Rating band</th><th>Attempts</th><th>Solved</th><th>Accuracy</th></tr></thead>
     <tbody>
@@ -53,17 +57,72 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </section>
 
 <section class="card">
   <h2>Puzzle history</h2>
+  {% set attempts = request.app.state.db.get_attempts() %}
+  {% set counts = [] %}
+  {% set practiced_ids = [] %}
+  {% for group in attempts | sort(attribute='puzzle_id') | groupby('puzzle_id') %}
+  {% set _ = counts.append((group.list | length, group.grouper)) %}
+  {% set _ = practiced_ids.append(group.grouper) %}
+  {% endfor %}
+  {% set ranked = counts | sort(reverse=True) %}
+  {% set featured_ids = [] %}
+  {% for count, puzzle_id in ranked %}
+  {% if featured_ids | length < 25 %}
+  {% set _ = featured_ids.append(puzzle_id) %}
+  {% endif %}
+  {% endfor %}
+  {% if featured_ids | length < 25 %}
+  {% for puzzle in puzzles %}
+  {% if featured_ids | length < 25 and puzzle['puzzle_id'] not in featured_ids %}
+  {% set _ = featured_ids.append(puzzle['puzzle_id']) %}
+  {% endif %}
+  {% endfor %}
+  {% endif %}
+  <p class="review-intro">A bounded review list: most-practiced puzzles first, then a sample of the rest. Filter the visible entries locally by ID, rating, or theme.</p>
+  <div class="review-filter">
+    <label for="puzzle-filter">Filter visible puzzles</label>
+    <input id="puzzle-filter" type="search" placeholder="ID, rating, or theme" autocomplete="off" data-puzzle-filter>
+    <p class="review-hint" id="puzzle-filter-status" role="status">Showing {{ featured_ids | length }} puzzles.</p>
+  </div>
   {% if puzzles %}
-  <ul>
+  <ul class="review-list" data-puzzle-list>
     {% for puzzle in puzzles %}
-    <li><a href="/stats/puzzles/{{ puzzle['puzzle_id'] }}">{{ puzzle['puzzle_id'] }}</a>
-        &mdash; {{ puzzle['rating'] }} ({{ puzzle['themes'] | join(', ') or 'no themes' }})</li>
+    {% if puzzle['puzzle_id'] in featured_ids %}
+    <li data-puzzle-label="{{ puzzle['puzzle_id'] }} {{ puzzle['rating'] }} {{ puzzle['themes'] | join(' ') }}">
+      <a href="/stats/puzzles/{{ puzzle['puzzle_id'] }}">{{ puzzle['puzzle_id'] }}</a>
+      &mdash; {{ puzzle['rating'] }} ({{ puzzle['themes'] | join(', ') or 'no themes' }})
+      {% if puzzle['puzzle_id'] in practiced_ids %}<span class="review-tag">practiced</span>{% endif %}
+    </li>
+    {% endif %}
     {% endfor %}
   </ul>
+  <script>
+    (function () {
+      const input = document.querySelector('[data-puzzle-filter]');
+      const items = Array.from(document.querySelectorAll('[data-puzzle-list] [data-puzzle-label]'));
+      const status = document.querySelector('[data-puzzle-filter-status]');
+      if (!input) return;
+      input.addEventListener('input', function () {
+        const query = input.value.trim().toLowerCase();
+        let shown = 0;
+        items.forEach(function (item) {
+          const match = !query || item.getAttribute('data-puzzle-label').toLowerCase().includes(query);
+          item.hidden = !match;
+          if (match) shown += 1;
+        });
+        if (status) {
+          status.textContent = query
+            ? shown + ' matching puzzle' + (shown === 1 ? '' : 's') + ' shown.'
+            : 'Showing ' + items.length + ' puzzles.';
+        }
+      });
+    })();
+  </script>
   {% else %}
   <p>No puzzles stored.</p>
   {% endif %}
@@ -72,6 +131,7 @@
 <section class="card">
   <h2>Session history</h2>
   {% if sessions %}
+  <div class="review-table-scroll">
   <table>
     <thead><tr><th>Session</th><th>Set</th><th>Attempts</th><th>Solved</th><th>Accuracy</th><th>Duration</th></tr></thead>
     <tbody>
@@ -87,6 +147,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <p>No sessions recorded.</p>
   {% endif %}
