@@ -4,24 +4,34 @@
 
 ## Current setup
 
-TODO: fill in once the stack is chosen.
-
-- Language/runtime and version:
-- Test runner and version:
-- Dependency/environment manager:
-- Canonical build, test, and smoke commands:
-- Headless or non-UI verification mode, if applicable:
+- Language/runtime: Python 3.11+ (verified on 3.14.3).
+- Dependency/environment manager: `venv` + `pip`, project installed editable with `pip install -e ".[dev]"`.
+- Test runner: pytest 8.3+; fast HTTP checks with FastAPI `TestClient` (httpx).
+- Lint: ruff 0.8+.
+- Headless verification: pure core tests plus `TestClient` integration tests; no browser required.
+- Canonical commands: see below. The same commands appear in the root `README.md`.
 
 ## Commands
 
-TODO: replace with real commands for the chosen stack.
+Run from the repository root. Windows (PowerShell):
 
 ```text
-<install / environment setup command>
-<full test command>
-<targeted test command>
-<any smoke or QA command>
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -e ".[dev]"
+.\.venv\Scripts\python -m pytest
+.\.venv\Scripts\python -m ruff check .
+.\.venv\Scripts\python -m chess_puzzles.web
 ```
+
+POSIX equivalent: use `.venv/bin/python` instead of `.venv\Scripts\python`.
+
+Targeted run, e.g. one feature area:
+
+```text
+.\.venv\Scripts\python -m pytest tests/core -q
+```
+
+Smoke check while the server runs: open `http://127.0.0.1:8000/health` and expect `{"status":"ok"}`, then `http://127.0.0.1:8000/` for the dashboard. An automated end-to-end smoke test is added in M4.
 
 From a clean checkout, these commands must work as written. Keep this section in sync with the root `README.md`.
 
@@ -29,8 +39,9 @@ From a clean checkout, these commands must work as written. Keep this section in
 
 - One test file per module or feature area; test names state the behaviour, not the implementation.
 - Deterministic tests: seed any randomness, pass time/step counts explicitly, and record the seed in failure notes.
+- Use small CSV fixtures in `tests/fixtures/` for data/core tests; never depend on a network download in tests.
 - Prefer testing pure logic over UI, network, or rendering. Use a headless/dummy mode only for integration checks.
-- Use the standard logging facility of the chosen language (for example, a module-scoped logger). Configure handlers in one place at startup, not inside individual modules.
+- Use the standard logging facility (`logging.getLogger(__name__)`); configure handlers in one place at web startup, not inside individual modules.
 - Log levels: `DEBUG` for detailed state useful when reproducing a bug, `INFO` for significant events, `WARNING` for recoverable problems, `ERROR` for failures. Avoid `print()` in committed code.
 - Include relevant state (for example seed and current step) in debug logs so a failure can be replayed as a test.
 - Debug overlays and verbose logging must be toggleable and must not change product rules.
@@ -43,4 +54,5 @@ From a clean checkout, these commands must work as written. Keep this section in
 
 ## Changelog
 
-- YYYY. MM. DD. — Version 1: template placeholder created.
+- 2026. 11. 29. — Version 2: Python/pytest/ruff commands, venv setup, and TestClient-based headless verification documented.
+- 2026. 11. 29. — Version 1: template placeholder created.

@@ -37,5 +37,8 @@ These rules apply to every agent working in this repository.
 
 ## Project basics
 
-- TODO: fill in the chosen stack and layout here. Product direction: `agent_resources/project_specification.md`. Architecture contracts: `agent_resources/architecture/`.
+- Stack: Python 3.11+, FastAPI + Jinja2 server-rendered UI, SQLite, `python-chess`; no frontend build step.
+- Layout: `src/chess_puzzles/{core,data,web}` (pure rules / persistence + bundled data / web adapters), `data/puzzles.csv.zst` (bundled curated puzzles), `tests/`.
+- Product direction: `agent_resources/project_specification.md`. Architecture contracts: `agent_resources/architecture/`.
+- Canonical build/test/smoke commands: `agent_resources/testing_logging_debugging.md` and the root `README.md`.
 - Document the canonical build/test/smoke commands in `agent_resources/testing_logging_debugging.md` and the root `README.md`.

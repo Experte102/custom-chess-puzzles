@@ -1,6 +1,6 @@
 # Milestones specification (index)
 
-Version 1 (YYYY. MM. DD). This file is the entry point for milestone scope; the requirements themselves live in one file per milestone under [milestones/](milestones/).
+Version 2 (2026. 11. 29). This file is the entry point for milestone scope; the requirements themselves live in one file per milestone under [milestones/](milestones/).
 
 ## Mindset: living guidelines, not contracts
 
@@ -14,9 +14,11 @@ Version 1 (YYYY. MM. DD). This file is the entry point for milestone scope; the 
 
 | Milestone | Goal | Status | File |
 | --- | --- | --- | --- |
-| M0 | Project foundation and agent environment | Backlog | [M0_project_foundation.md](milestones/M0_project_foundation.md) |
-
-TODO: add rows for further milestones as they are defined. Copy `milestones/_MILESTONE_TEMPLATE.md` for each new milestone.
+| M0 | Project foundation and agent environment | Done | [M0_project_foundation.md](milestones/M0_project_foundation.md) |
+| M1 | Bundled puzzle data and storage | Backlog | [M1_puzzle_data.md](milestones/M1_puzzle_data.md) |
+| M2 | Solving core logic | Backlog | [M2_solving_core.md](milestones/M2_solving_core.md) |
+| M3 | Local web application | Backlog | [M3_web_application.md](milestones/M3_web_application.md) |
+| M4 | Verification and documentation | Backlog | [M4_verification_and_docs.md](milestones/M4_verification_and_docs.md) |
 
 ## Cross-cutting priority: testing, logging, debugging
 
@@ -40,4 +42,5 @@ The testing/logging/debugging environment is **high priority** and must stay eas
 
 ## Changelog
 
-- YYYY. MM. DD. — Version 1: template placeholder created with M0 foundation milestone.
+- 2026. 11. 29. — Version 2: added milestones M1–M4 for bundled data, core rules, web UI, and verification; product direction from user decisions.
+- 2026. 11. 29. — Version 1: template placeholder created with M0 foundation milestone.

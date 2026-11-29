@@ -1,24 +1,32 @@
 # Project specification
 
-Version 1 (YYYY. MM. DD). Product direction for this project. Update this document through a task when direction changes.
+Version 2 (2026. 11. 29.). Product direction for this project. Update this document through a task when direction changes.
 
 ## Purpose
 
-TODO: what problem does this project solve, and for whom?
+A local-first chess puzzle database for a single user who wants to drill tactics in repeated sets, Woodpecker-style: pick a batch of puzzles, solve them again and again until each one is mastered, and see past results and progress. Puzzles are collected from open sources; the app never generates them.
 
 ## Goals
 
-- TODO: the main outcomes the project should deliver.
-- TODO: qualities that matter (for example reliability, readability, speed of iteration).
+- Ship with thousands of ready-to-solve puzzles so a fresh install needs no download, import, or account setup.
+- Let the user choose a set of *n* puzzles by rating range and themes, with a repeatable random seed, and repeat until each puzzle reaches a configurable consecutive-correct mastery threshold.
+- Record attempts and sessions; show accuracy, per-puzzle history, theme/rating breakdown, daily streaks, and personal bests.
+- Provide a basic, clear browser UI with a click-to-move board.
+- Qualities: pure and deterministic core rules, offline use after install, quick first launch, small readable codebase.
 
 ## Non-goals / constraints
 
-- TODO: what is explicitly out of scope.
-- TODO: technical, time, or dependency constraints.
+- No puzzle generation, engine analysis, online play, accounts, or multi-user support in the MVP.
+- No user-facing CSV import in the MVP; the curated dataset is fixed at build time.
+- No frontend build step or CDN assets; the UI is server-rendered HTML with minimal local JavaScript.
+- Python 3.11+, standard-library SQLite, and open-source dependencies only. Puzzles must come from a source whose license permits redistribution; the bundle must include attribution.
+- Time and randomness are injected into core logic so behaviour can be tested deterministically.
 
 ## Direction and guiding principles
 
-- TODO: describe the intended feel or approach. Favor bounded, readable cause/effect and plain state transitions over hidden rule changes.
+- Prefer plain state transitions with visible cause and effect: attempt → streak change → graduation → recorded stats.
+- Keep rules in pure core modules; persistence and rendering are adapters that never change the rules.
+- The user should be able to start solving within seconds of launching the app.
 - Record direction changes here and in the relevant milestone changelog before implementing them.
 
 ## Where requirements live
@@ -27,4 +35,5 @@ Detailed, testable requirements live in the per-milestone files under [milestone
 
 ## Changelog
 
-- YYYY. MM. DD. — Version 1: template placeholder created.
+- 2026. 11. 29. — Version 2: product direction set (local web app, bundled Lichess puzzles, mastery-threshold repetition, four stat areas, single user).
+- 2026. 11. 29. — Version 1: template placeholder created.
