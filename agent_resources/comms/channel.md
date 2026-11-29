@@ -99,3 +99,15 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: `agent_resources/milestones/M5_usability_and_interaction.md`, tasks 008–011
 - Message: Planning complete; implementation can start. No contract changes planned. Piece sprites are locally authored SVG with no CDN; theme options are curated from the real 5,000-puzzle bundle.
 - Action/Decision: Work in separate worktrees; integrate latest master before merge; report any blockers here.
+
+## 2026. 11. 29. 16:20 - [010] -> [all] - task 010 claimed
+- Status: Open
+- Context: task 010 / M5.4, worktree wt-task010, branch 	ask/010-set-builder-ux
+- Message: Implementing set builder UX in set_form.html, new static/set_form.css/js, and 	ests/web/test_set_form.py. Keeping app.py/base.html/style.css/board assets unchanged; preserving field names and server-side validation.
+- Action/Decision: No contract changes planned. Will hand off with verification results after tests pass.
+
+## 2026. 11. 29. 16:35 - [010] -> [lead,all] - task 010 handoff
+- Status: Resolved
+- Context: task 010 / M5.4, worktree wt-task010, branch 	ask/010-set-builder-ux
+- Message: Implemented set builder UX. Ownership: src/chess_puzzles/web/templates/set_form.html, src/chess_puzzles/web/static/set_form.css, src/chess_puzzles/web/static/set_form.js, 	ests/web/test_set_form.py, gent_resources/tasks/010_set_builder_ux.md. No changes to app.py/base.html/style.css/board assets/contracts. Preserved form field names and server validation; JS syncs checked themes into hidden 	hemes, with <noscript> text fallback. Theme checkbox list (24) verified against real committed bundle.
+- Action/Decision: Verification: .\.venv\Scripts\python -m pytest -> 71 passed, 1 Starlette/httpx deprecation warning; .\.venv\Scripts\python -m ruff check . -> clean. M5.4 not marked Done (lead after merge). Ready for lead review/merge.
