@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ training_set['name'] }} &middot; Chess Puzzles{% endblock %}
+{% block content %}
+<h1>{{ training_set['name'] }}</h1>
+<p><a href="/sets">&larr; All sets</a></p>
+
+<section class="card">
+  <h2>Set details</h2>
+  <dl class="details">
+    <dt>Set ID</dt><dd>{{ training_set['set_id'] }}</dd>
+    <dt>Puzzle count</dt><dd>{{ training_set['count'] }}</dd>
+    <dt>Rating range</dt>
+    <dd>{{ training_set['rating_min'] if training_set['rating_min'] is not none else 'any' }}
+        &ndash; {{ training_set['rating_max'] if training_set['rating_max'] is not none else 'any' }}</dd>
+    <dt>Themes</dt><dd>{{ training_set['themes_any'] | join(', ') if training_set['themes_any'] else 'any' }}</dd>
+    <dt>Seed</dt><dd>{{ training_set['seed'] }}</dd>
+    <dt>Mastery target</dt><dd>{{ training_set['mastery_target'] }}</dd>
+    <dt>Created</dt><dd>{{ training_set['created_at'] }}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>Progress</h2>
+  <p><strong>{{ graduated_count }}</strong> of {{ progress | length }} recorded puzzles graduated.</p>
+  {% if progress %}
+  <table>
+    <thead>
+      <tr>
+        <th>Puzzle</th>
+        <th>Correct streak</th>
+        <th>Graduated</th>
+        <th>Attempts</th>
+        <th>Last attempt</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in progress %}
+      <tr>
+        <td>{{ item['puzzle_id'] }}</td>
+        <td>{{ item['correct_streak'] }} / {{ training_set['mastery_target'] }}</td>
+        <td>{{ 'yes' if item['graduated'] else 'no' }}</td>
+        <td>{{ item['attempts'] }}</td>
+        <td>{{ item['last_attempt_at'] if item['last_attempt_at'] else '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No attempts recorded yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

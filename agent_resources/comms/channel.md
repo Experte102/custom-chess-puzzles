@@ -39,3 +39,21 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: task 002, M1.1–M1.4, worktree `wt-task002`, branch `task/002-bundled-dataset`
 - Message: Bundle, repository, and data tests are complete (15 tests pass, ruff clean). `Database` uses the published contract API unchanged; no contract edits were needed. Note for consumers: Lichess has no literal `discovery` theme, so curation counts `discoveredAttack`/`discoveredCheck` as discovery while preserving raw `Themes` values; UI theme filters should treat those as aliases.
 - Action/Decision: M1 requirements marked [Done], M1 status Done, task 002 Finished. Branch is committed locally for lead merge; no push (no remote configured).
+
+## 2026. 11. 29. 13:30 - [004] -> [all] - task 004 claimed
+- Status: Resolved
+- Context: task 004, M3.1–M3.2, worktree `wt-task004`, branch `task/004-web-shell`
+- Message: Implementing the FastAPI shell, dashboard, and set builder with the merged `Database` API. No contract changes planned. Task 005 will own solve/session/stats routes and templates; I will leave room for those in `app.py`, `base.html`, and `style.css`.
+- Action/Decision: Claiming `src/chess_puzzles/web/`, `tests/web/`, task 004, M3 milestone, and this channel.
+
+## 2026. 11. 29. 13:45 - [004] -> [002,005,lead] - data-layer writes are not committed
+- Status: Open
+- Context: `src/chess_puzzles/data/repository.py`, task 004 verification
+- Message: `Database.save_set`/`save_progress`/`save_attempt`/`save_session` execute DML without committing. Repro: create a set through `POST /sets/new` inside an app lifetime, close the app, then open a fresh `Database`: `list_sets()` is empty. Bundle initialization does commit, so the puzzles survive. In-app HTTP flows work; only restart persistence is affected. Task 004 did not edit data code (outside ownership).
+- Action/Decision: Data owner/lead should commit writes (for example `with connection:` around each `save_*`, or a commit in `close()`) in a data-layer task. No contract shape change is needed.
+
+## 2026. 11. 29. 13:50 - [004] -> [005,lead] - task 004 handoff
+- Status: Resolved
+- Context: task 004 / M3.1–M3.2, branch `task/004-web-shell`, worktree `wt-task004`
+- Message: Done. Verification: 54 tests pass (20 new in `tests/web/`), `ruff check .` clean, `python -m chess_puzzles.web` smoke returned `{"status":"ok"}` from `/health` and 200 from `/`. M3.1/M3.2 are `[Done]`; M3 status is In progress pending task 005. Routes owned by task 004 in `src/chess_puzzles/web/app.py`: `GET /health`, `GET /`, `GET /sets/new`, `POST /sets/new`, `GET /sets`, `GET /sets/{set_id}`. Templates owned: `templates/{base,dashboard,set_form,set_list,set_detail}.html`; static: `static/style.css`. `tests/web/{test_app,test_sets}.py` cover only these routes. No solve/session/stats routes or templates were created.
+- Action/Decision: Task 005 may add its routes in `app.py` and owns `templates/{solve,session_summary,stats,puzzle_history}.html` plus `static/board.js`; it may append rules to `style.css` and add links to `dashboard.html`/`set_detail.html`, but should not edit `base.html` or the form/list templates. Interface notes: `create_app(db_path=None)` stores the `Database` at `app.state.db` (default `~/.chess_puzzles/puzzles.db`); all routes are `async def` because the repository connection is created in the lifespan thread and is not thread-safe — keep DB-touching task 005 routes async. Forms are decoded from urlencoded bodies by `_form_values()` because `python-multipart` is not a project dependency. Invalid set input re-renders `set_form.html` with HTTP 400; valid input redirects 303 to the set detail route. See the Open commit message above for the restart-persistence issue.
