@@ -1,7 +1,7 @@
 # Implement pure solving and mastery rules
 
 - Created at: 2026. 11. 29.
-- Status: Backlog
+- Status: Finished
 - Updated at: 2026. 11. 29.
 
 ## Short description
@@ -33,8 +33,12 @@ Use small fixture CSV rows in `tests/fixtures/` (create them here if needed, e.g
 ## Logs
 
 - 2026. 11. 29. [Comment] Task created by the planning agent.
+- 2026. 11. 29. [Comment] Task 003 claimed in worktree `wt-task003` on branch `task/003-solving-core`; implementing M2.1–M2.3.
+- 2026. 11. 29. [Verification] `.\.venv\Scripts\python -m pytest` — 22 passed (19 core tests plus 3 bootstrap tests). `.\.venv\Scripts\python -m ruff check .` — All checks passed. Core modules import only stdlib and `python-chess`; no `print()` calls.
 
 ## Comments
 
 - Contract shapes are fixed in `agent_resources/architecture/contracts.md`; post any needed change there and in the comms channel in the same cycle.
+- Validation result reasons are stable strings: `solved`, `illegal_move`, `wrong_move`, `incomplete`, `extra_moves`.
+- `per_puzzle_history` maps puzzle ID to `{"puzzle_id", "attempts", "solved", "accuracy", "history"}`; `session_summary` uses `session_id=0` until the data layer assigns one.
 - Work only in the task worktree; do not commit to master.
