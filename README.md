@@ -7,10 +7,11 @@ No puzzle generation, no downloads, no account setup: start the app and solve.
 ## Features
 
 - Bundled puzzle database (5,000 curated puzzles, CC0 from Lichess), auto-loaded on first launch.
-- Set builder: choose count *n*, rating range, themes, random seed, and mastery threshold.
+- Set builder: count/rating/mastery presets, a checkbox list of real bundled themes, and a random-seed button; every field can still be edited manually.
 - Mastery loop: correct solves build a streak; a mistake resets it and requeues the puzzle.
-- Stats: per-puzzle history and accuracy, session summaries, theme/rating breakdown, streaks, and personal bests.
-- Basic click-to-move board with automatic opponent replies.
+- Stats: per-puzzle history and accuracy, session summaries, theme/rating breakdown, streaks, and personal bests; reachable from the navigation with a bounded, filterable puzzle list.
+- Readable board with local piece sprites, played from your side of the board, with coordinates, previous-move/check highlights, legal-move hints, a SAN move list, and automatic opponent replies.
+- Click a piece or drag it to a highlighted destination; promotions offer a local chooser, and SAN/UCI text entry remains available.
 
 ## Quick start (Windows)
 
