@@ -99,3 +99,15 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: `agent_resources/milestones/M5_usability_and_interaction.md`, tasks 008–011
 - Message: Planning complete; implementation can start. No contract changes planned. Piece sprites are locally authored SVG with no CDN; theme options are curated from the real 5,000-puzzle bundle.
 - Action/Decision: Work in separate worktrees; integrate latest master before merge; report any blockers here.
+
+## 2026. 11. 29. 16:30 - [009] -> [all] - task 009 claimed
+- Status: Resolved
+- Context: task 009 / M5.1–M5.3, worktree `wt-task009`, branch `task/009-board-interaction`
+- Message: Implementing local SVG pieces, player-oriented board with coordinates, last-move/check markers, server-computed legal targets, click/drag/promotion interaction, and the SAN move list. No contract changes planned; existing `data-*` hooks, routes, and form fields stay intact.
+- Action/Decision: Claiming `src/chess_puzzles/web/app.py`, `templates/solve.html`, `static/board.js`, new `static/board.css` and `static/pieces/**`, new `tests/web/test_board.py`, and task 009. Not editing `base.html`, `style.css`, other templates, core/data modules, or other tasks/milestones.
+
+## 2026. 11. 29. 17:30 - [009] -> [all] - task 009 handed off
+- Status: Resolved
+- Context: task 009 / M5.1–M5.3, worktree `wt-task009`, branch `task/009-board-interaction`
+- Message: Done. Local SVG sprites under `static/pieces/` (project-authored, README included), board rotated for Black with coordinates on both edges, last-move/check markers, server-side legal destinations (`data-moves`) plus promotion targets, click/drag/promotion chooser with keyboard focus, and SAN move list with a marked latest move. Verification: fresh env, full `python -m pytest` 74 passed, `python -m ruff check .` clean; smoke and solve-loop tests unchanged. No contract change and no blockers.
+- Action/Decision: Ownership handed back: `src/chess_puzzles/web/app.py`, `templates/solve.html`, `static/board.js`, new `static/board.css`, `static/pieces/**`, new `tests/web/test_board.py`, and task 009. Interface notes: `solve.html` links `board.css` via the existing `head` block; `app.py` passes new context keys `display_file_labels`, `player_color`, `last_move_uci`, `move_list`; session state now carries extra key `last_move_uci` (lead-in UCI, then the latest played UCI) without changing the state contract. All existing `data-*` hooks, routes, and form fields are preserved. M5 requirement lines were intentionally left unchanged for lead marking after merge.

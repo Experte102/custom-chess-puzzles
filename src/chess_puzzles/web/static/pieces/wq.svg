@@ -1,0 +1,12 @@
+<svg viewBox="0 0 45 45" role="img" aria-label="white queen">
+  <g fill="#f7f7f2" stroke="#20242a" stroke-width="1.6" stroke-linejoin="round">
+    <circle cx="9" cy="14" r="2.2"/>
+    <circle cx="15.5" cy="11" r="2.2"/>
+    <circle cx="22.5" cy="9.5" r="2.2"/>
+    <circle cx="29.5" cy="11" r="2.2"/>
+    <circle cx="36" cy="14" r="2.2"/>
+    <path d="M8 16l4 11h21l4-11-8 5-6-9-6 9z"/>
+    <path d="M14 27h17l3 6H11z"/>
+    <path d="M10 33h25v5H10z"/>
+  </g>
+</svg>

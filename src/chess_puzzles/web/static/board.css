@@ -1,0 +1,198 @@
+/* Solve-page board styling. Loaded after style.css via solve.html's head block. */
+
+.board-wrap {
+  position: relative;
+  overflow-x: auto;
+}
+
+.board {
+  --square-size: clamp(2.25rem, 7vw, 3.25rem);
+  --edge-size: 1.5rem;
+  display: inline-block;
+  border: 2px solid #59616d;
+  background: #59616d;
+  padding: 2px;
+}
+
+.board-row {
+  display: flex;
+}
+
+.rank-label,
+.file-label {
+  flex: 0 0 var(--edge-size);
+  width: var(--edge-size);
+  height: var(--square-size);
+  line-height: var(--square-size);
+  text-align: center;
+  color: #454d59;
+  background: #fff;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.square {
+  position: relative;
+  display: flex;
+  flex: 0 0 var(--square-size);
+  width: var(--square-size);
+  height: var(--square-size);
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #eeeed2;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.square.dark {
+  background: #769656;
+}
+
+.piece-img {
+  position: relative;
+  z-index: 1;
+  width: 88%;
+  height: 88%;
+  pointer-events: none;
+}
+
+.square[draggable="true"] {
+  cursor: grab;
+}
+
+.square.last-move::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(210, 153, 34, 0.34);
+  pointer-events: none;
+}
+
+.square.in-check::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle,
+    rgba(179, 38, 30, 0.72) 12%,
+    rgba(179, 38, 30, 0.2) 58%,
+    transparent 74%
+  );
+  pointer-events: none;
+}
+
+.square.selected {
+  outline: 3px solid #d29922;
+  outline-offset: -3px;
+}
+
+.square.legal-target::after,
+.square.legal-capture::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.square.legal-target::after {
+  width: 30%;
+  height: 30%;
+  border-radius: 50%;
+  background: rgba(27, 79, 156, 0.62);
+}
+
+.square.legal-capture::after {
+  inset: 4%;
+  border: 4px solid rgba(27, 79, 156, 0.78);
+  border-radius: 50%;
+}
+
+.square.drag-over {
+  outline: 3px dashed #1b4f9c;
+  outline-offset: -3px;
+}
+
+.square:focus-visible {
+  z-index: 3;
+  outline: 3px solid #1b4f9c;
+  outline-offset: -3px;
+}
+
+.promotion-chooser {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border: 1px solid #59616d;
+  border-radius: 0.35rem;
+  background: #fff;
+  box-shadow: 0 3px 10px rgba(32, 36, 42, 0.25);
+}
+
+.promotion-chooser[hidden] {
+  display: none;
+}
+
+.promotion-chooser button {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  font-weight: 700;
+}
+
+.move-history {
+  margin-top: 1rem;
+}
+
+.move-history h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+}
+
+.move-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.move {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid #d5d9e0;
+  border-radius: 0.25rem;
+  background: #f7f8fa;
+}
+
+.move-actor {
+  color: #5c6470;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+}
+
+.move.latest {
+  border-color: #1b4f9c;
+  background: #e8f0fe;
+  box-shadow: 0 0 0 2px rgba(27, 79, 156, 0.22);
+  font-weight: 700;
+}
+
+@media (max-width: 30rem) {
+  .board {
+    --square-size: 2.2rem;
+    --edge-size: 1.15rem;
+  }
+
+  .rank-label,
+  .file-label {
+    font-size: 0.7rem;
+  }
+}

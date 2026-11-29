@@ -1,7 +1,7 @@
 # Improve board readability and move interaction
 
 - Created at: 2026. 11. 29.
-- Status: Backlog
+- Status: Finished
 - Updated at: 2026. 11. 29.
 
 ## Short description
@@ -37,3 +37,5 @@ Implementation guidance:
 ## Logs
 
 - 2026. 11. 29. [Comment] Task created by the UX planning task 008.
+- 2026. 11. 29. [Comment] Task claimed in worktree `wt-task009` on branch `task/009-board-interaction`; implementing M5.1–M5.3.
+- 2026. 11. 29. [Verification] Implemented M5.1–M5.3: local SVG sprites, player-oriented board with two-edge coordinates, last-move/check markers, server-computed legal targets and promotion destinations, click/drag/promotion handling with keyboard feedback, and SAN move history. Fresh `.venv`; `.\.venv\Scripts\python -m pytest` → 74 passed (67 pre-existing + 7 new; one non-blocking dependency deprecation warning); `.\.venv\Scripts\python -m ruff check .` clean. Existing smoke/solve-loop tests unchanged and green. Comms handoff posted; M5 requirement marking left to the lead.
