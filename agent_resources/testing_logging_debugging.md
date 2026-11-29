@@ -30,7 +30,7 @@ From a clean checkout, these commands must work as written. Keep this section in
 - One test file per module or feature area; test names state the behaviour, not the implementation.
 - Deterministic tests: seed any randomness, pass time/step counts explicitly, and record the seed in failure notes.
 - Prefer testing pure logic over UI, network, or rendering. Use a headless/dummy mode only for integration checks.
-- Use the standard logging facility of the chosen language (`logger = logging.getLogger(__name__)` in Python). Configure handlers in one place at startup, not inside individual modules.
+- Use the standard logging facility of the chosen language (for example, a module-scoped logger). Configure handlers in one place at startup, not inside individual modules.
 - Log levels: `DEBUG` for detailed state useful when reproducing a bug, `INFO` for significant events, `WARNING` for recoverable problems, `ERROR` for failures. Avoid `print()` in committed code.
 - Include relevant state (for example seed and current step) in debug logs so a failure can be replayed as a test.
 - Debug overlays and verbose logging must be toggleable and must not change product rules.
