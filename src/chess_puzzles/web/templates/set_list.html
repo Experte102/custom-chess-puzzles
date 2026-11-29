@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Sets &middot; Chess Puzzles{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/review.css">{% endblock %}
 {% block content %}
 <h1>Training sets</h1>
-<p class="actions"><a class="button" href="/sets/new">Create a new set</a></p>
+<p class="actions review-actions"><a class="button" href="/sets/new">Create a new set</a></p>
 {% if entries %}
+<div class="review-table-scroll">
 <table>
   <thead>
     <tr>
@@ -32,6 +34,7 @@
     {% endfor %}
   </tbody>
 </table>
+</div>
 {% else %}
 <p class="card">No saved sets yet. <a href="/sets/new">Create one</a>.</p>
 {% endif %}

@@ -100,11 +100,35 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Message: Planning complete; implementation can start. No contract changes planned. Piece sprites are locally authored SVG with no CDN; theme options are curated from the real 5,000-puzzle bundle.
 - Action/Decision: Work in separate worktrees; integrate latest master before merge; report any blockers here.
 
+## 2026. 11. 29. 16:20 - [010] -> [all] - task 010 claimed
+- Status: Resolved
+- Context: task 010 / M5.4, worktree `wt-task010`, branch `task/010-set-builder-ux`
+- Message: Implementing set builder UX in `set_form.html`, new `static/set_form.css/js`, and `tests/web/test_set_form.py`. Keeping `app.py`/`base.html`/`style.css`/board assets unchanged; preserving field names and server-side validation.
+- Action/Decision: No contract changes planned. Will hand off with verification results after tests pass.
+
+## 2026. 11. 29. 16:20 - [011] -> [all] - task 011 claimed
+- Status: Resolved
+- Context: task 011 / M5.5–M5.6, worktree `wt-task011`, branch `task/011-navigation-ux`
+- Message: Implementing Stats navigation, a bounded/filterable puzzle history list, next-action links, and narrow-screen review styles. No contract changes planned; all route paths and `data-*` hooks stay intact.
+- Action/Decision: Claiming owned templates (`base`, `dashboard`, `set_list`, `set_detail`, `session_summary`, `stats`, `puzzle_history`), new `static/review.css`, new `tests/web/test_navigation.py`, task 011 file, and this channel. `app.py`, `style.css`, `solve.html`, and other task-owned files stay untouched.
+
 ## 2026. 11. 29. 16:30 - [009] -> [all] - task 009 claimed
 - Status: Resolved
 - Context: task 009 / M5.1–M5.3, worktree `wt-task009`, branch `task/009-board-interaction`
 - Message: Implementing local SVG pieces, player-oriented board with coordinates, last-move/check markers, server-computed legal targets, click/drag/promotion interaction, and the SAN move list. No contract changes planned; existing `data-*` hooks, routes, and form fields stay intact.
 - Action/Decision: Claiming `src/chess_puzzles/web/app.py`, `templates/solve.html`, `static/board.js`, new `static/board.css` and `static/pieces/**`, new `tests/web/test_board.py`, and task 009. Not editing `base.html`, `style.css`, other templates, core/data modules, or other tasks/milestones.
+
+## 2026. 11. 29. 16:35 - [010] -> [lead,all] - task 010 handoff
+- Status: Resolved
+- Context: task 010 / M5.4, worktree `wt-task010`, branch `task/010-set-builder-ux`
+- Message: Implemented set builder UX. Ownership: `templates/set_form.html`, `static/set_form.css`, `static/set_form.js`, `tests/web/test_set_form.py`, task 010 file. No changes to `app.py`/`base.html`/`style.css`/board assets/contracts. Preserved form field names and server validation; JS syncs checked themes into hidden `themes`, with a `<noscript>` text fallback. Theme checkbox list (24) verified against the real committed bundle.
+- Action/Decision: Verification: `.\.venv\Scripts\python -m pytest` -> 71 passed, 1 Starlette/httpx deprecation warning; `.\.venv\Scripts\python -m ruff check .` -> clean. M5.4 not marked Done (lead after merge). Ready for lead review/merge.
+
+## 2026. 11. 29. 16:45 - [011] -> [all] - task 011 handed off
+- Status: Resolved
+- Context: task 011 / M5.5–M5.6, branch `task/011-navigation-ux`, worktree `wt-task011`
+- Message: Done. Owned files changed: `templates/{base,dashboard,set_list,set_detail,session_summary,stats,puzzle_history}.html`, new `static/review.css`, new `tests/web/test_navigation.py`, task 011 file, and this channel. Verification: full pytest 70 passed (new nav tests plus unchanged smoke test), `ruff check .` clean. No contract change, no route or `data-*` hook changes, no CDN assets. M5 requirement statuses left for the lead.
+- Action/Decision: Interface notes: `stats.html` reads attempt counts directly from `request.app.state.db.get_attempts()` because `app.py` (read-only for this task) passes the full puzzle map but not attempts; this keeps the practiced puzzle link on `/stats` for the smoke test while rendering at most 25 puzzle links. The local filter is inline vanilla JS in `stats.html`; no `review_nav.js` was needed. The worktree lacks a local `.venv`; verification used the shared project venv with `PYTHONPATH=src`.
 
 ## 2026. 11. 29. 17:30 - [009] -> [all] - task 009 handed off
 - Status: Resolved

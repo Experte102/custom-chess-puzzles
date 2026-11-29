@@ -1,46 +1,128 @@
 {% extends "base.html" %}
 {% block title %}New set &middot; Chess Puzzles{% endblock %}
+{% block head %}
+  <link rel="stylesheet" href="/static/set_form.css">
+  <script src="/static/set_form.js" defer></script>
+{% endblock %}
 {% block content %}
+{% set theme_options = [
+  "fork", "pin", "skewer", "discoveredAttack", "discoveredCheck",
+  "mate", "mateIn1", "mateIn2", "advantage", "crushing",
+  "endgame", "middlegame", "sacrifice", "deflection", "attraction",
+  "advancedPawn", "promotion", "zugzwang", "intermezzo", "quietMove",
+  "hangingPiece", "backRankMate", "kingsideAttack", "queensideAttack"
+] %}
+{% set selected_themes = values.get('themes', '') | replace(';', ',') | replace(' ', ',') %}
+{% set selected_list = selected_themes.split(',') %}
 <h1>New training set</h1>
+<p class="page-hint">Build a repeatable training set from the bundled puzzles. Presets fill values, and you can still adjust every field manually.</p>
 {% if error %}
 <p class="error" role="alert">{{ error }}</p>
 {% endif %}
-<form class="card" method="post" action="/sets/new">
-  <p class="field">
-    <label for="name">Name</label>
-    <input id="name" name="name" type="text" value="{{ values.get('name', '') }}"
-           placeholder="My tactics set">
-  </p>
-  <p class="field">
-    <label for="count">Puzzle count</label>
-    <input id="count" name="count" type="number" min="1" required
-           value="{{ values.get('count', defaults['count']) }}">
-  </p>
-  <p class="field">
-    <label for="rating_min">Minimum rating (optional)</label>
-    <input id="rating_min" name="rating_min" type="number"
-           value="{{ values.get('rating_min', '') }}">
-  </p>
-  <p class="field">
-    <label for="rating_max">Maximum rating (optional)</label>
-    <input id="rating_max" name="rating_max" type="number"
-           value="{{ values.get('rating_max', '') }}">
-  </p>
-  <p class="field">
-    <label for="themes">Themes (comma-separated, optional)</label>
-    <input id="themes" name="themes" type="text"
-           value="{{ values.get('themes', '') }}" placeholder="fork, pin">
-  </p>
-  <p class="field">
-    <label for="seed">Seed</label>
-    <input id="seed" name="seed" type="number" required
-           value="{{ values.get('seed', defaults['seed']) }}">
-  </p>
-  <p class="field">
-    <label for="mastery_target">Mastery target (correct solves in a row)</label>
-    <input id="mastery_target" name="mastery_target" type="number" min="1" required
-           value="{{ values.get('mastery_target', defaults['mastery_target']) }}">
-  </p>
+<form class="card set-form" method="post" action="/sets/new" data-set-form>
+  <section class="form-section" aria-labelledby="basics-heading">
+    <h2 id="basics-heading">Basics</h2>
+    <p class="field">
+      <label for="name">Set name</label>
+      <input id="name" name="name" type="text" value="{{ values.get('name', '') }}"
+             placeholder="My tactics set" autocomplete="off">
+      <span class="field-hint">Optional. A clear name helps when you have multiple sets.</span>
+    </p>
+    <div class="field">
+      <label for="count">Puzzle count</label>
+      <div class="preset-row" role="group" aria-label="Puzzle count presets">
+        <button type="button" class="preset-button" data-preset-count="10">10</button>
+        <button type="button" class="preset-button" data-preset-count="25">25</button>
+        <button type="button" class="preset-button" data-preset-count="50">50</button>
+        <button type="button" class="preset-button" data-preset-count="100">100</button>
+      </div>
+      <input id="count" name="count" type="number" min="1" required
+             value="{{ values.get('count', defaults['count']) }}" inputmode="numeric">
+      <span class="field-hint">How many puzzles to include. Use a preset or type any positive number.</span>
+    </div>
+  </section>
+
+  <section class="form-section" aria-labelledby="difficulty-heading">
+    <h2 id="difficulty-heading">Difficulty</h2>
+    <div class="field">
+      <span class="field-label">Rating band presets</span>
+      <div class="preset-row" role="group" aria-label="Rating band presets">
+        <button type="button" class="preset-button" data-rating-min="" data-rating-max="">Any</button>
+        <button type="button" class="preset-button" data-rating-min="" data-rating-max="1199">&lt;1200</button>
+        <button type="button" class="preset-button" data-rating-min="1200" data-rating-max="1599">1200&ndash;1599</button>
+        <button type="button" class="preset-button" data-rating-min="1600" data-rating-max="1999">1600&ndash;1999</button>
+        <button type="button" class="preset-button" data-rating-min="2000" data-rating-max="">2000+</button>
+      </div>
+      <div class="field-grid">
+        <p class="field compact">
+          <label for="rating_min">Minimum rating (optional)</label>
+          <input id="rating_min" name="rating_min" type="number" inputmode="numeric"
+                 value="{{ values.get('rating_min', '') }}" placeholder="Any">
+        </p>
+        <p class="field compact">
+          <label for="rating_max">Maximum rating (optional)</label>
+          <input id="rating_max" name="rating_max" type="number" inputmode="numeric"
+                 value="{{ values.get('rating_max', '') }}" placeholder="Any">
+        </p>
+      </div>
+      <span class="field-hint">Presets fill the rating fields; you can edit them manually before saving.</span>
+    </div>
+  </section>
+
+  <section class="form-section" aria-labelledby="themes-heading">
+    <h2 id="themes-heading">Themes</h2>
+    <p class="field-hint">Select common bundled themes. The submitted form uses the same <code>themes</code> field as before.</p>
+    <input type="hidden" id="themes-hidden" name="themes" value="{{ values.get('themes', '') }}" data-themes-hidden>
+    <div class="theme-grid" role="group" aria-label="Theme options">
+      {% for theme in theme_options %}
+      <label class="theme-option">
+        <input type="checkbox" value="{{ theme }}" data-theme-checkbox
+               {% if theme in selected_list %}checked{% endif %}>
+        <span>{{ theme }}</span>
+      </label>
+      {% endfor %}
+    </div>
+    <div class="field">
+      <label for="custom_themes">Custom themes (optional)</label>
+      <input id="custom_themes" type="text" inputmode="text" autocomplete="off"
+             data-custom-themes placeholder="otherTheme, anotherTheme">
+      <span class="field-hint">Extra comma-separated themes. They are merged with checked themes when JavaScript is enabled.</span>
+    </div>
+    <noscript>
+      <p class="field">
+        <label for="themes-fallback">Themes (comma-separated, optional)</label>
+        <input id="themes-fallback" name="themes" type="text"
+               value="{{ values.get('themes', '') }}" placeholder="fork, pin">
+        <span class="field-hint">JavaScript is off, so type theme names directly.</span>
+      </p>
+    </noscript>
+  </section>
+
+  <section class="form-section" aria-labelledby="mastery-heading">
+    <h2 id="mastery-heading">Mastery &amp; seed</h2>
+    <div class="field">
+      <label for="mastery_target">Mastery target</label>
+      <div class="preset-row" role="group" aria-label="Mastery target presets">
+        <button type="button" class="preset-button" data-preset-mastery="1">1</button>
+        <button type="button" class="preset-button" data-preset-mastery="2">2</button>
+        <button type="button" class="preset-button" data-preset-mastery="3">3</button>
+        <button type="button" class="preset-button" data-preset-mastery="5">5</button>
+      </div>
+      <input id="mastery_target" name="mastery_target" type="number" min="1" required
+             value="{{ values.get('mastery_target', defaults['mastery_target']) }}" inputmode="numeric">
+      <span class="field-hint">Correct solves in a row needed to graduate a puzzle.</span>
+    </div>
+    <div class="field">
+      <label for="seed">Seed</label>
+      <div class="seed-row">
+        <input id="seed" name="seed" type="number" required inputmode="numeric"
+               value="{{ values.get('seed', defaults['seed']) }}">
+        <button type="button" class="button-secondary" data-random-seed>Random seed</button>
+      </div>
+      <span class="field-hint">Same seed and filters produce the same deterministic selection.</span>
+    </div>
+  </section>
+
   <p class="actions">
     <button type="submit">Save set</button>
     <a href="/sets">Cancel</a>

@@ -1,7 +1,7 @@
 # Make set builder selection-based
 
 - Created at: 2026. 11. 29.
-- Status: Backlog
+- Status: Finished
 - Updated at: 2026. 11. 29.
 
 ## Short description
@@ -33,3 +33,5 @@ Implementation guidance:
 ## Logs
 
 - 2026. 11. 29. [Comment] Task created by the UX planning task 008.
+- 2026. 11. 29. [In progress] Claimed in worktree `wt-task010` (`task/010-set-builder-ux`). Implementing M5.4 set builder UX: theme checkboxes from real bundle, presets, seed randomizer, local JS/CSS, and web tests.
+- 2026. 11. 29. [Finished] Implemented M5.4 in `set_form.html`, `static/set_form.css`, and `static/set_form.js`. Theme checkboxes are sourced from a 24-theme list verified against the real committed bundle; JS populates the hidden `themes` field and merges optional custom themes, while `<noscript>` keeps a direct text `themes` input fallback. Added rating/count/mastery presets, manual inputs, and a local random-seed button. Added `tests/web/test_set_form.py` covering bundle-backed theme options, rendered controls, valid checkbox-based POST creating the expected set, and invalid numeric input returning HTTP 400 with clear error markup. Verification: `.\.venv\Scripts\python -m pytest` (71 passed, 1 dependency warning), `.\.venv\Scripts\python -m ruff check .` (clean). No app.py/base.html/style.css/board/contract changes.
