@@ -238,28 +238,30 @@ class Database:
             "mastery_target": int(spec.get("mastery_target", 1)),
             "created_at": spec.get("created_at") or _utc_now(),
         }
-        cursor = self._require_connection().execute(
-            """
-            INSERT INTO sets (
-                set_id, name, rating_min, rating_max, themes_any, count, seed,
-                mastery_target, created_at
-            ) VALUES (
-                :set_id, :name, :rating_min, :rating_max, :themes_any, :count,
-                :seed, :mastery_target, :created_at
+        connection = self._require_connection()
+        with connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO sets (
+                    set_id, name, rating_min, rating_max, themes_any, count, seed,
+                    mastery_target, created_at
+                ) VALUES (
+                    :set_id, :name, :rating_min, :rating_max, :themes_any, :count,
+                    :seed, :mastery_target, :created_at
+                )
+                ON CONFLICT(set_id) DO UPDATE SET
+                    name = excluded.name,
+                    rating_min = excluded.rating_min,
+                    rating_max = excluded.rating_max,
+                    themes_any = excluded.themes_any,
+                    count = excluded.count,
+                    seed = excluded.seed,
+                    mastery_target = excluded.mastery_target,
+                    created_at = excluded.created_at
+                """,
+                {**record, "themes_any": _dump(record["themes_any"])},
             )
-            ON CONFLICT(set_id) DO UPDATE SET
-                name = excluded.name,
-                rating_min = excluded.rating_min,
-                rating_max = excluded.rating_max,
-                themes_any = excluded.themes_any,
-                count = excluded.count,
-                seed = excluded.seed,
-                mastery_target = excluded.mastery_target,
-                created_at = excluded.created_at
-            """,
-            {**record, "themes_any": _dump(record["themes_any"])},
-        )
-        record["set_id"] = cursor.lastrowid
+            record["set_id"] = cursor.lastrowid
         logger.debug("Saved set %s", record["set_id"])
         return record
 
@@ -301,23 +303,25 @@ class Database:
             "attempts": int(progress.get("attempts", 0)),
             "last_attempt_at": progress.get("last_attempt_at"),
         }
-        self._require_connection().execute(
-            """
-            INSERT INTO progress (
-                set_id, puzzle_id, correct_streak, graduated, attempts,
-                last_attempt_at
-            ) VALUES (
-                :set_id, :puzzle_id, :correct_streak, :graduated, :attempts,
-                :last_attempt_at
+        connection = self._require_connection()
+        with connection:
+            connection.execute(
+                """
+                INSERT INTO progress (
+                    set_id, puzzle_id, correct_streak, graduated, attempts,
+                    last_attempt_at
+                ) VALUES (
+                    :set_id, :puzzle_id, :correct_streak, :graduated, :attempts,
+                    :last_attempt_at
+                )
+                ON CONFLICT(set_id, puzzle_id) DO UPDATE SET
+                    correct_streak = excluded.correct_streak,
+                    graduated = excluded.graduated,
+                    attempts = excluded.attempts,
+                    last_attempt_at = excluded.last_attempt_at
+                """,
+                record,
             )
-            ON CONFLICT(set_id, puzzle_id) DO UPDATE SET
-                correct_streak = excluded.correct_streak,
-                graduated = excluded.graduated,
-                attempts = excluded.attempts,
-                last_attempt_at = excluded.last_attempt_at
-            """,
-            record,
-        )
         logger.debug(
             "Saved progress set=%s puzzle=%s", record["set_id"], record["puzzle_id"]
         )
@@ -352,28 +356,31 @@ class Database:
             "duration_ms": int(attempt.get("duration_ms", 0)),
             "occurred_at": attempt.get("occurred_at") or _utc_now(),
         }
-        cursor = self._require_connection().execute(
-            """
-            INSERT INTO attempts (
-                attempt_id, set_id, session_id, puzzle_id, solved, moves_played,
-                duration_ms, occurred_at
-            ) VALUES (
-                :attempt_id, :set_id, :session_id, :puzzle_id, :solved,
-                :moves_played, :duration_ms, :occurred_at
+        connection = self._require_connection()
+        with connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO attempts (
+                    attempt_id, set_id, session_id, puzzle_id, solved, moves_played,
+                    duration_ms, occurred_at
+                ) VALUES (
+                    :attempt_id, :set_id, :session_id, :puzzle_id, :solved,
+                    :moves_played, :duration_ms, :occurred_at
+                )
+                ON CONFLICT(attempt_id) DO UPDATE SET
+                    set_id = excluded.set_id,
+                    session_id = excluded.session_id,
+                    puzzle_id = excluded.puzzle_id,
+                    solved = excluded.solved,
+                    moves_played = excluded.moves_played,
+                    duration_ms = excluded.duration_ms,
+                    occurred_at = excluded.occurred_at
+                """,
+                record,
             )
-            ON CONFLICT(attempt_id) DO UPDATE SET
-                set_id = excluded.set_id,
-                session_id = excluded.session_id,
-                puzzle_id = excluded.puzzle_id,
-                solved = excluded.solved,
-                moves_played = excluded.moves_played,
-                duration_ms = excluded.duration_ms,
-                occurred_at = excluded.occurred_at
-            """,
-            record,
-        )
+            attempt_id = cursor.lastrowid
         result = {**attempt, **record}
-        result["attempt_id"] = cursor.lastrowid
+        result["attempt_id"] = attempt_id
         result["solved"] = bool(record["solved"])
         result["moves_played"] = _load_list(record["moves_played"])
         logger.debug("Saved attempt %s", result["attempt_id"])
@@ -418,29 +425,32 @@ class Database:
             "accuracy": float(session.get("accuracy", 0.0)),
             "duration_ms": int(session.get("duration_ms", 0)),
         }
-        cursor = self._require_connection().execute(
-            """
-            INSERT INTO sessions (
-                session_id, set_id, started_at, finished_at, puzzles_attempted,
-                solved, failed, accuracy, duration_ms
-            ) VALUES (
-                :session_id, :set_id, :started_at, :finished_at,
-                :puzzles_attempted, :solved, :failed, :accuracy, :duration_ms
+        connection = self._require_connection()
+        with connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO sessions (
+                    session_id, set_id, started_at, finished_at, puzzles_attempted,
+                    solved, failed, accuracy, duration_ms
+                ) VALUES (
+                    :session_id, :set_id, :started_at, :finished_at,
+                    :puzzles_attempted, :solved, :failed, :accuracy, :duration_ms
+                )
+                ON CONFLICT(session_id) DO UPDATE SET
+                    set_id = excluded.set_id,
+                    started_at = excluded.started_at,
+                    finished_at = excluded.finished_at,
+                    puzzles_attempted = excluded.puzzles_attempted,
+                    solved = excluded.solved,
+                    failed = excluded.failed,
+                    accuracy = excluded.accuracy,
+                    duration_ms = excluded.duration_ms
+                """,
+                record,
             )
-            ON CONFLICT(session_id) DO UPDATE SET
-                set_id = excluded.set_id,
-                started_at = excluded.started_at,
-                finished_at = excluded.finished_at,
-                puzzles_attempted = excluded.puzzles_attempted,
-                solved = excluded.solved,
-                failed = excluded.failed,
-                accuracy = excluded.accuracy,
-                duration_ms = excluded.duration_ms
-            """,
-            record,
-        )
+            session_id = cursor.lastrowid
         result = {**session, **record}
-        result["session_id"] = cursor.lastrowid
+        result["session_id"] = session_id
         logger.debug("Saved session %s", result["session_id"])
         return result
 
@@ -467,13 +477,15 @@ class Database:
 
     def save_session_state(self, session_id: int, state: dict) -> None:
         """Store arbitrary session state as JSON."""
-        self._require_connection().execute(
-            """
-            INSERT INTO session_state (session_id, state) VALUES (?, ?)
-            ON CONFLICT(session_id) DO UPDATE SET state = excluded.state
-            """,
-            (session_id, _dump(state)),
-        )
+        connection = self._require_connection()
+        with connection:
+            connection.execute(
+                """
+                INSERT INTO session_state (session_id, state) VALUES (?, ?)
+                ON CONFLICT(session_id) DO UPDATE SET state = excluded.state
+                """,
+                (session_id, _dump(state)),
+            )
         logger.debug("Saved state for session %s", session_id)
 
     def load_session_state(self, session_id: int) -> dict | None:
