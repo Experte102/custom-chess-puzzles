@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Statistics &middot; Chess Puzzles{% endblock %}
+{% block content %}
+<h1>Statistics</h1>
+<p><a href="/">&larr; Dashboard</a></p>
+
+<section class="card">
+  <h2>Overview</h2>
+  <dl class="details stats-details">
+    <dt>Total puzzles</dt><dd data-stat="total_puzzles">{{ stats['total_puzzles'] }}</dd>
+    <dt>Total attempts</dt><dd data-stat="total_attempts">{{ stats['total_attempts'] }}</dd>
+    <dt>Total solved</dt><dd data-stat="total_solved">{{ stats['total_solved'] }}</dd>
+    <dt>Overall accuracy</dt><dd data-stat="overall_accuracy">{{ '%.1f' | format(stats['overall_accuracy'] * 100) }}%</dd>
+    <dt>Current daily streak</dt><dd data-stat="current_daily_streak">{{ stats['current_daily_streak'] }}</dd>
+    <dt>Longest daily streak</dt><dd data-stat="longest_daily_streak">{{ stats['longest_daily_streak'] }}</dd>
+    <dt>Longest solve streak</dt><dd data-stat="longest_solve_streak">{{ stats['longest_solve_streak'] }}</dd>
+    <dt>Best session accuracy</dt><dd data-stat="best_session_accuracy">{{ '%.1f' | format(stats['best_session_accuracy'] * 100) }}%</dd>
+    <dt>Fastest solve</dt><dd data-stat="fastest_solve_ms">{{ stats['fastest_solve_ms'] if stats['fastest_solve_ms'] is not none else '—' }}{% if stats['fastest_solve_ms'] is not none %} ms{% endif %}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>By theme</h2>
+  <table>
+    <thead><tr><th>Theme</th><th>Attempts</th><th>Solved</th><th>Accuracy</th></tr></thead>
+    <tbody>
+      {% for theme, bucket in stats['by_theme'].items() %}
+      <tr data-theme="{{ theme }}">
+        <td>{{ theme }}</td>
+        <td>{{ bucket['attempts'] }}</td>
+        <td>{{ bucket['solved'] }}</td>
+        <td>{{ '%.1f' | format(bucket['accuracy'] * 100) }}%</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4">No themes recorded.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>By rating band</h2>
+  <table>
+    <thead><tr><th>Rating band</th><th>Attempts</th><th>Solved</th><th>Accuracy</th></tr></thead>
+    <tbody>
+      {% for band, bucket in stats['by_rating_band'].items() %}
+      <tr data-band="{{ band }}">
+        <td>{{ band }}</td>
+        <td>{{ bucket['attempts'] }}</td>
+        <td>{{ bucket['solved'] }}</td>
+        <td>{{ '%.1f' | format(bucket['accuracy'] * 100) }}%</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Puzzle history</h2>
+  {% if puzzles %}
+  <ul>
+    {% for puzzle in puzzles %}
+    <li><a href="/stats/puzzles/{{ puzzle['puzzle_id'] }}">{{ puzzle['puzzle_id'] }}</a>
+        &mdash; {{ puzzle['rating'] }} ({{ puzzle['themes'] | join(', ') or 'no themes' }})</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>No puzzles stored.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Session history</h2>
+  {% if sessions %}
+  <table>
+    <thead><tr><th>Session</th><th>Set</th><th>Attempts</th><th>Solved</th><th>Accuracy</th><th>Duration</th></tr></thead>
+    <tbody>
+      {% for session in sessions %}
+      <tr data-session="{{ session['session_id'] }}">
+        <td><a href="/sessions/{{ session['session_id'] }}/summary">{{ session['session_id'] }}</a></td>
+        <td>{{ session['set_id'] }}</td>
+        <td>{{ session['puzzles_attempted'] }}</td>
+        <td>{{ session['solved'] }}</td>
+        <td>{{ '%.1f' | format(session['accuracy'] * 100) }}%</td>
+        <td>{{ session['duration_ms'] }} ms</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No sessions recorded.</p>
+  {% endif %}
+</section>
+{% endblock %}

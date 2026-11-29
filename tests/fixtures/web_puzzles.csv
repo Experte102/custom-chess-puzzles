@@ -1,0 +1,6 @@
+PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags,DailyDate
+web-line,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,"e2e4 e7e5 g1f3 b8c6",1200,50,80,1000,"webtest fork",https://example.test/line,"e4 e5",
+web-mate,rr4k1/8/8/8/8/7N/5PPP/6K1 w - - 0 1,"h3g5 a8a1",2000,40,90,2000,"webtest mateInOne",https://example.test/mate,,
+web-low,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,"e2e4 e7e5 g1f3 b8c6",900,55,70,900,pin,https://example.test/low,"e4 e5",
+web-mid,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,"e2e4 e7e5 g1f3 b8c6",1500,45,60,800,fork,https://example.test/mid,"e4 e5",
+web-high,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,"e2e4 e7e5 g1f3 b8c6",1800,45,60,800,endgame,https://example.test/high,,

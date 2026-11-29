@@ -139,4 +139,124 @@ footer {
   font-size: 0.9rem;
 }
 
-/* Task 005 may append board and stats rules below this line. */
+/* Task 005 board and stats rules (appended; task 004 owns the rules above). */
+.session-line {
+  color: #5c6470;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.solve-card {
+  max-width: 34rem;
+}
+
+.board-wrap {
+  overflow-x: auto;
+}
+
+.board {
+  display: inline-block;
+  border: 2px solid #7b8492;
+  background: #7b8492;
+  padding: 2px;
+}
+
+.board-row {
+  display: flex;
+}
+
+.rank-label,
+.file-label {
+  width: 1.5rem;
+  text-align: center;
+  line-height: 2rem;
+  color: #5c6470;
+  font-size: 0.8rem;
+}
+
+.square {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: #111;
+  background: #eeeed2;
+  font-size: 2rem;
+  line-height: 1;
+  box-shadow: none;
+}
+
+.square.dark {
+  background: #769656;
+}
+
+.square.selected {
+  outline: 3px solid #d29922;
+  outline-offset: -3px;
+}
+
+.square:focus-visible {
+  outline: 3px solid #1b4f9c;
+  outline-offset: -3px;
+}
+
+.move-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.move-form label {
+  font-weight: 600;
+}
+
+.move-form input[type="text"] {
+  width: min(12rem, 100%);
+  padding: 0.45rem 0.5rem;
+  border: 1px solid #aeb5c0;
+  border-radius: 0.25rem;
+  font: inherit;
+}
+
+.feedback {
+  border-left: 4px solid #5c6470;
+  background: #eef1f5;
+  padding: 0.6rem 0.8rem;
+  margin: 0.75rem 0;
+}
+
+.feedback.success {
+  border-color: #1e7b45;
+  background: #e6f4ea;
+  color: #14532d;
+}
+
+.feedback.error {
+  border-color: #b3261e;
+  background: #fdeceb;
+  color: #7f1d1d;
+}
+
+.feedback.info {
+  border-color: #1b4f9c;
+  background: #e8f0fe;
+  color: #17365d;
+}
+
+.solution {
+  border-left: 4px solid #d29922;
+  background: #fff6dc;
+  padding: 0.6rem 0.8rem;
+  margin: 0.75rem 0;
+}
+
+.summary-details,
+.stats-details {
+  grid-template-columns: max-content max-content;
+}
+
+.card table {
+  margin-top: 0.75rem;
+}

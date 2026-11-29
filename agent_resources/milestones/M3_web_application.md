@@ -1,6 +1,6 @@
 # M3 — Local web application
 
-- Status: In progress
+- Status: Done
 - Goal: A basic browser UI to build sets, solve puzzles in sessions, and review results.
 
 This is a living guideline, not a contract. Requirements may change; update this file and its changelog first when scope changes.
@@ -11,11 +11,11 @@ This is a living guideline, not a contract. Requirements may change; update this
   - Acceptance: `TestClient` smoke test checks `/health` and `/`; no CDN assets are referenced.
 - **[Done] M3.2 — Set builder.** A form creates a training set from count, rating range, themes, seed, and mastery target; saved sets are listed with their progress.
   - Acceptance: integration test creates a set through the HTTP layer and verifies it appears in the list.
-- **M3.3 — Solve view.** A click-to-move board shows the position after the opponent lead-in, applies opponent replies automatically, gives immediate feedback, reveals the solution after a mistake, and shows progress toward mastery. A SAN/text move entry is available as a fallback.
+- **[Done] M3.3 — Solve view.** A click-to-move board shows the position after the opponent lead-in, applies opponent replies automatically, gives immediate feedback, reveals the solution after a mistake, and shows progress toward mastery. A SAN/text move entry is available as a fallback.
   - Acceptance: integration test solves a known fixture puzzle through the HTTP layer and observes correct feedback and streak change.
-- **M3.4 — Session summary.** Finishing a session shows attempts, solved/failed counts, accuracy, duration, and graduated puzzles.
+- **[Done] M3.4 — Session summary.** Finishing a session shows attempts, solved/failed counts, accuracy, duration, and graduated puzzles.
   - Acceptance: integration test checks the summary page after a solved attempt.
-- **M3.5 — Stats dashboard.** Pages show per-puzzle history, session history, theme/rating breakdown, streaks, and personal bests from the core stats snapshot.
+- **[Done] M3.5 — Stats dashboard.** Pages show per-puzzle history, session history, theme/rating breakdown, streaks, and personal bests from the core stats snapshot.
   - Acceptance: integration test with seeded records verifies values rendered on the stats page.
 
 ## Related tasks
@@ -31,3 +31,4 @@ This is a living guideline, not a contract. Requirements may change; update this
 
 - 2026. 11. 29. — Version 1: requirements created from the agreed local-web-app direction.
 - 2026. 11. 29. — M3.1 and M3.2 accepted with task 004 HTTP tests; M3.3–M3.5 remain for task 005.
+- 2026. 11. 29. — M3.3–M3.5 accepted with task 005 HTTP tests covering the solve loop, summary, and stats; M3 status Done.
