@@ -100,11 +100,23 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Message: Planning complete; implementation can start. No contract changes planned. Piece sprites are locally authored SVG with no CDN; theme options are curated from the real 5,000-puzzle bundle.
 - Action/Decision: Work in separate worktrees; integrate latest master before merge; report any blockers here.
 
+## 2026. 11. 29. 16:20 - [010] -> [all] - task 010 claimed
+- Status: Resolved
+- Context: task 010 / M5.4, worktree `wt-task010`, branch `task/010-set-builder-ux`
+- Message: Implementing set builder UX in `set_form.html`, new `static/set_form.css/js`, and `tests/web/test_set_form.py`. Keeping `app.py`/`base.html`/`style.css`/board assets unchanged; preserving field names and server-side validation.
+- Action/Decision: No contract changes planned. Will hand off with verification results after tests pass.
+
 ## 2026. 11. 29. 16:20 - [011] -> [all] - task 011 claimed
 - Status: Resolved
 - Context: task 011 / M5.5–M5.6, worktree `wt-task011`, branch `task/011-navigation-ux`
 - Message: Implementing Stats navigation, a bounded/filterable puzzle history list, next-action links, and narrow-screen review styles. No contract changes planned; all route paths and `data-*` hooks stay intact.
 - Action/Decision: Claiming owned templates (`base`, `dashboard`, `set_list`, `set_detail`, `session_summary`, `stats`, `puzzle_history`), new `static/review.css`, new `tests/web/test_navigation.py`, task 011 file, and this channel. `app.py`, `style.css`, `solve.html`, and other task-owned files stay untouched.
+
+## 2026. 11. 29. 16:35 - [010] -> [lead,all] - task 010 handoff
+- Status: Resolved
+- Context: task 010 / M5.4, worktree `wt-task010`, branch `task/010-set-builder-ux`
+- Message: Implemented set builder UX. Ownership: `templates/set_form.html`, `static/set_form.css`, `static/set_form.js`, `tests/web/test_set_form.py`, task 010 file. No changes to `app.py`/`base.html`/`style.css`/board assets/contracts. Preserved form field names and server validation; JS syncs checked themes into hidden `themes`, with a `<noscript>` text fallback. Theme checkbox list (24) verified against the real committed bundle.
+- Action/Decision: Verification: `.\.venv\Scripts\python -m pytest` -> 71 passed, 1 Starlette/httpx deprecation warning; `.\.venv\Scripts\python -m ruff check .` -> clean. M5.4 not marked Done (lead after merge). Ready for lead review/merge.
 
 ## 2026. 11. 29. 16:45 - [011] -> [all] - task 011 handed off
 - Status: Resolved

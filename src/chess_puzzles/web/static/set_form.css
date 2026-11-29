@@ -1,0 +1,155 @@
+/* Task 010 set builder UX - scoped to set form only. */
+
+.page-hint {
+  margin: -0.5rem 0 1rem;
+  color: #4b5563;
+}
+
+.set-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.form-section {
+  border: 1px solid #dbe1ea;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  background: #fbfcfe;
+}
+
+.form-section h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.field-label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.field-hint {
+  display: block;
+  margin-top: 0.35rem;
+  color: #5c6470;
+  font-size: 0.92rem;
+}
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+}
+
+.field.compact {
+  margin: 0;
+}
+
+.field.compact input {
+  width: 100%;
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.35rem 0 0.6rem;
+}
+
+.preset-button,
+.button-secondary {
+  padding: 0.35rem 0.75rem;
+  border: 1px solid #94a3b8;
+  border-radius: 999px;
+  background: #fff;
+  color: #1f2937;
+  font: inherit;
+  cursor: pointer;
+}
+
+.preset-button:hover,
+.button-secondary:hover {
+  background: #eef4ff;
+  border-color: #1b4f9c;
+}
+
+.preset-button[aria-pressed="true"] {
+  background: #1b4f9c;
+  border-color: #1b4f9c;
+  color: #fff;
+}
+
+.preset-button:focus-visible,
+.button-secondary:focus-visible,
+.theme-option input:focus-visible,
+.set-form input:focus-visible,
+.set-form button:focus-visible,
+.set-form a:focus-visible {
+  outline: 3px solid #7fb0ff;
+  outline-offset: 2px;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.45rem 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.4rem;
+  border-radius: 0.35rem;
+}
+
+.theme-option:hover {
+  background: #eef4ff;
+}
+
+.theme-option input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+}
+
+.seed-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.seed-row input {
+  width: min(16rem, 100%);
+}
+
+.set-form input[type="text"],
+.set-form input[type="number"] {
+  width: min(24rem, 100%);
+  padding: 0.5rem 0.55rem;
+  border: 1px solid #94a3b8;
+  border-radius: 0.35rem;
+  font: inherit;
+  background: #fff;
+}
+
+.set-form input[type="text"]:hover,
+.set-form input[type="number"]:hover {
+  border-color: #64748b;
+}
+
+.set-form .actions {
+  margin: 0.25rem 0 0;
+}
+
+@media (max-width: 40rem) {
+  .form-section {
+    padding: 0.85rem;
+  }
+
+  .theme-grid {
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  }
+}
