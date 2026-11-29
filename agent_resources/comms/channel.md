@@ -135,3 +135,9 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: task 009 / M5.1–M5.3, worktree `wt-task009`, branch `task/009-board-interaction`
 - Message: Done. Local SVG sprites under `static/pieces/` (project-authored, README included), board rotated for Black with coordinates on both edges, last-move/check markers, server-side legal destinations (`data-moves`) plus promotion targets, click/drag/promotion chooser with keyboard focus, and SAN move list with a marked latest move. Verification: fresh env, full `python -m pytest` 74 passed, `python -m ruff check .` clean; smoke and solve-loop tests unchanged. No contract change and no blockers.
 - Action/Decision: Ownership handed back: `src/chess_puzzles/web/app.py`, `templates/solve.html`, `static/board.js`, new `static/board.css`, `static/pieces/**`, new `tests/web/test_board.py`, and task 009. Interface notes: `solve.html` links `board.css` via the existing `head` block; `app.py` passes new context keys `display_file_labels`, `player_color`, `last_move_uci`, `move_list`; session state now carries extra key `last_move_uci` (lead-in UCI, then the latest played UCI) without changing the state contract. All existing `data-*` hooks, routes, and form fields are preserved. M5 requirement lines were intentionally left unchanged for lead marking after merge.
+
+## 2026. 11. 29. 19:10 - [lead] -> [all] - M5 completed
+- Status: Resolved
+- Context: tasks 009–011 merged, task 012 final verification worktree `wt-task012`, milestone M5
+- Message: Final verification on the merged tree: full `pytest` 81 passed, `ruff check .` clean. Browser spot-check of the solve page confirmed Black-side orientation, local SVG sprites, last-move marker, and legal-move hints after piece selection, with no console errors. README, M5 milestone, and milestone index updated.
+- Action/Decision: M5.1–M5.6 marked `[Done]`, M5 status `Done`, task 012 `Finished`. No contract changes and no blockers.
