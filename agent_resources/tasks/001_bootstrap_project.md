@@ -1,8 +1,8 @@
 # Bootstrap the project from the template
 
-- Created at: YYYY. MM. DD.
-- Status: Backlog
-- Updated at: YYYY. MM. DD.
+- Created at: 2026. 11. 29.
+- Status: Finished
+- Updated at: 2026. 11. 29.
 
 ## Short description
 
@@ -30,7 +30,11 @@ Out of scope: product feature implementation and domain-specific tooling beyond 
 
 ## Logs
 
-- YYYY. MM. DD. [Comment] Task seeded by the template.
+- 2026. 11. 29. [Comment] Task seeded by the template.
+- 2026. 11. 29. [Status, Backlog -> In progress] Bootstrap started in worktree `wt-task001` on branch `task/001-bootstrap`.
+- 2026. 11. 29. [Comment] User decisions applied: local web app, bundled Lichess puzzles, mastery-threshold repetition, four stat areas, single user. M1–M4 and tasks 002–006 created; contracts published.
+- 2026. 11. 29. [Comment] Verification: `pytest` (3 passed) and `ruff check .` (all checks passed) in the task worktree with Python 3.14.3; venv install from pyproject succeeded.
+- 2026. 11. 29. [Status, In progress -> Finished] M0 requirements marked Done after acceptance checks passed.
 
 ## Comments
 
