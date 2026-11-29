@@ -1,0 +1,5 @@
+puzzle_id,fen,moves_uci,rating,rating_deviation,popularity,plays,themes,game_url,opening_tags
+opening_line,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,"[""e2e4"",""e7e5"",""g1f3"",""b8c6""]",1200,50,80,1000,"[""opening"",""fork""]",https://example.test/opening,"[""e4 e5""]"
+mate_in_one,rr4k1/8/8/8/8/7N/5PPP/6K1 w - - 0 1,"[""h3g5"",""a8a1""]",2000,40,90,2000,"[""mateInOne"",""backRankMate""]",https://example.test/mate,"[]"
+low_band_fork,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,"[""e2e4"",""e7e5"",""g1f3"",""b8c6""]",900,55,70,900,"[""fork""]",https://example.test/low,"[""e4 e5""]"
+high_band_endgame,rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1,"[""e2e4"",""e7e5"",""g1f3"",""b8c6""]",1700,45,60,800,"[""endgame""]",https://example.test/high,"[]"

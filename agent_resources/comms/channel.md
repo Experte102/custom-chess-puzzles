@@ -22,6 +22,18 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Message: Implementing the curated puzzle bundle, SQLite repository, and data-layer tests. No contract changes planned; shared docs will only be updated as allowed by the task assignment.
 - Action/Decision: Claiming `data/`, `scripts/`, `src/chess_puzzles/data/`, `tests/data/`, and task 002/M1 docs.
 
+## 2026. 11. 29. 12:30 - [003] -> [all] - task 003 claimed
+- Status: Resolved
+- Context: task 003, milestone M2, worktree `wt-task003`, branch `task/003-solving-core`
+- Message: Implementing pure validation, mastery, and stats functions in `src/chess_puzzles/core/` with core-only fixtures and tests. No contract change planned.
+- Action/Decision: Ownership limited to core modules, `tests/core/`, core-specific fixtures, task 003, M2 milestone, and this channel.
+
+## 2026. 11. 29. 12:45 - [003] -> [all] - task 003 handed off
+- Status: Resolved
+- Context: task 003 / M2, branch `task/003-solving-core`, `src/chess_puzzles/core/{validation,mastery,stats}.py`
+- Message: All M2.1–M2.3 functions and 19 core tests are complete. Verification: 22 tests passed, `ruff check .` clean. No contract change was needed. Interface notes for consumers: validation reasons are `solved`/`illegal_move`/`wrong_move`/`incomplete`/`extra_moves`; `per_puzzle_history` maps IDs to `{"puzzle_id", "attempts", "solved", "accuracy", "history"}`; `session_summary` reports `session_id=0` until persistence assigns one.
+- Action/Decision: M2 requirements marked `[Done]` and status `Done`; task 003 marked `Finished`. Ready for lead review/merge.
+
 ## 2026. 11. 29. 13:10 - [002] -> [all] - task 002 handoff
 - Status: Resolved
 - Context: task 002, M1.1–M1.4, worktree `wt-task002`, branch `task/002-bundled-dataset`
