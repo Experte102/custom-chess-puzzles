@@ -15,10 +15,10 @@ Version 2 (2026. 11. 29). This file is the entry point for milestone scope; the 
 | Milestone | Goal | Status | File |
 | --- | --- | --- | --- |
 | M0 | Project foundation and agent environment | Done | [M0_project_foundation.md](milestones/M0_project_foundation.md) |
-| M1 | Bundled puzzle data and storage | Backlog | [M1_puzzle_data.md](milestones/M1_puzzle_data.md) |
-| M2 | Solving core logic | Backlog | [M2_solving_core.md](milestones/M2_solving_core.md) |
-| M3 | Local web application | Backlog | [M3_web_application.md](milestones/M3_web_application.md) |
-| M4 | Verification and documentation | Backlog | [M4_verification_and_docs.md](milestones/M4_verification_and_docs.md) |
+| M1 | Bundled puzzle data and storage | Done | [M1_puzzle_data.md](milestones/M1_puzzle_data.md) |
+| M2 | Solving core logic | Done | [M2_solving_core.md](milestones/M2_solving_core.md) |
+| M3 | Local web application | Done | [M3_web_application.md](milestones/M3_web_application.md) |
+| M4 | Verification and documentation | Done | [M4_verification_and_docs.md](milestones/M4_verification_and_docs.md) |
 
 ## Cross-cutting priority: testing, logging, debugging
 
@@ -42,5 +42,6 @@ The testing/logging/debugging environment is **high priority** and must stay eas
 
 ## Changelog
 
+- 2026. 11. 29. — Final verification passed: 67 pytest tests and ruff clean; M1–M4 marked Done in the index.
 - 2026. 11. 29. — Version 2: added milestones M1–M4 for bundled data, core rules, web UI, and verification; product direction from user decisions.
 - 2026. 11. 29. — Version 1: template placeholder created with M0 foundation milestone.

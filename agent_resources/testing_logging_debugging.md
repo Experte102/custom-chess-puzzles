@@ -31,7 +31,7 @@ Targeted run, e.g. one feature area:
 .\.venv\Scripts\python -m pytest tests/core -q
 ```
 
-Smoke check while the server runs: open `http://127.0.0.1:8000/health` and expect `{"status":"ok"}`, then `http://127.0.0.1:8000/` for the dashboard. An automated end-to-end smoke test is added in M4.
+Smoke check while the server runs: open `http://127.0.0.1:8000/health` and expect `{"status":"ok"}`, then `http://127.0.0.1:8000/` for the dashboard. The automated `tests/test_smoke.py` runs as part of the full pytest command: it starts from a fresh temporary database, loads the real committed 5,000-puzzle bundle, creates a set, solves a puzzle over HTTP, and checks the session summary and stats pages. It needs no network or manual import.
 
 From a clean checkout, these commands must work as written. Keep this section in sync with the root `README.md`.
 
@@ -54,5 +54,6 @@ From a clean checkout, these commands must work as written. Keep this section in
 
 ## Changelog
 
+- 2026. 11. 29. — Version 3: documented the automated real-bundle end-to-end smoke test and confirmed the committed bundle contains 5,000 puzzles.
 - 2026. 11. 29. — Version 2: Python/pytest/ruff commands, venv setup, and TestClient-based headless verification documented.
 - 2026. 11. 29. — Version 1: template placeholder created.
