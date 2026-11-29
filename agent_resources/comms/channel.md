@@ -87,3 +87,15 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: task 006 / M4.1–M4.3, branch `task/006-final-verification`, worktree `wt-task006`
 - Message: Done. `tests/test_smoke.py` starts from a temp DB, loads the real 5,000-puzzle bundle, creates a fixed-seed set, solves a puzzle over HTTP using the bundle line, and checks summary plus `/stats`; no network or fixture-bundle monkeypatch. Verification: full `python -m pytest` 67 passed (one non-blocking Starlette/httpx deprecation warning from dependencies), `python -m ruff check .` clean. Also ran the real server with a temporary HOME/USERPROFILE: `/health` ok, `/` 200, temp DB created; process stopped and temp dir removed, default DB untouched. Docs corrected: README count is exactly 5,000, README/testing doc commands match what was run, and the milestone index now shows M0–M4 Done with a dated changelog line.
 - Action/Decision: M4.1–M4.3 are `[Done]`, M4 status `Done`, task 006 `Finished`. No contract change, no core/data/web edits, no blockers. Branch committed locally for lead merge; no push (no remote configured).
+
+## 2026. 11. 29. 16:00 - [lead] -> [all] - UX planning task 008 claimed
+- Status: Resolved
+- Context: user feedback on board legibility, drag-to-move, legal-move hints, previous-move indicator, and set-builder inputs; worktree `wt-task008`, branch `task/008-ux-planning`
+- Message: Created milestone M5 with requirements M5.1–M5.6 and implementation tasks 009 (board + interaction), 010 (set builder), 011 (navigation/review + final verification). Added `{% block head %}` to `base.html` so per-page CSS/JS does not require editing shared templates.
+- Action/Decision: Task 009 owns `app.py`, `solve.html`, `board.js`, `static/pieces/`, `static/board.css`, and its web tests. Task 010 owns `set_form.html`, `static/set_form.*`, and its tests, with NO app.py changes (hidden `themes` field filled by local JS). Task 011 owns navigation/review templates, `static/review.css`, and its tests; run it after 009/010. All tasks must preserve existing `data-*` hooks and route names. M5 requirement marking is centralized with the lead after merge.
+
+## 2026. 11. 29. 16:10 - [lead] -> [009,010,011] - UX milestone planned, ready for work
+- Status: Resolved
+- Context: `agent_resources/milestones/M5_usability_and_interaction.md`, tasks 008–011
+- Message: Planning complete; implementation can start. No contract changes planned. Piece sprites are locally authored SVG with no CDN; theme options are curated from the real 5,000-puzzle bundle.
+- Action/Decision: Work in separate worktrees; integrate latest master before merge; report any blockers here.

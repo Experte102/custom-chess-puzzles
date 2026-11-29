@@ -1,6 +1,6 @@
 # Milestones specification (index)
 
-Version 2 (2026. 11. 29). This file is the entry point for milestone scope; the requirements themselves live in one file per milestone under [milestones/](milestones/).
+Version 3 (2026. 11. 29). This file is the entry point for milestone scope; the requirements themselves live in one file per milestone under [milestones/](milestones/).
 
 ## Mindset: living guidelines, not contracts
 
@@ -19,6 +19,7 @@ Version 2 (2026. 11. 29). This file is the entry point for milestone scope; the 
 | M2 | Solving core logic | Done | [M2_solving_core.md](milestones/M2_solving_core.md) |
 | M3 | Local web application | Done | [M3_web_application.md](milestones/M3_web_application.md) |
 | M4 | Verification and documentation | Done | [M4_verification_and_docs.md](milestones/M4_verification_and_docs.md) |
+| M5 | Usability and interaction | In progress | [M5_usability_and_interaction.md](milestones/M5_usability_and_interaction.md) |
 
 ## Cross-cutting priority: testing, logging, debugging
 
@@ -43,5 +44,6 @@ The testing/logging/debugging environment is **high priority** and must stay eas
 ## Changelog
 
 - 2026. 11. 29. — Final verification passed: 67 pytest tests and ruff clean; M1–M4 marked Done in the index.
+- 2026. 11. 29. — Version 3: added M5 for usability and interaction improvements requested by the user; tasks 008–011 created.
 - 2026. 11. 29. — Version 2: added milestones M1–M4 for bundled data, core rules, web UI, and verification; product direction from user decisions.
 - 2026. 11. 29. — Version 1: template placeholder created with M0 foundation milestone.
