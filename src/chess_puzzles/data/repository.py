@@ -346,6 +346,19 @@ class Database:
         ).fetchall()
         return [self._set_from_row(row) for row in rows]
 
+    def delete_set(self, set_id: int) -> None:
+        """Permanently delete a set with its progress, attempts, and sessions."""
+        connection = self._require_connection()
+        with connection:
+            connection.execute(
+                "DELETE FROM session_state WHERE session_id IN "
+                "(SELECT session_id FROM sessions WHERE set_id = ?)",
+                (set_id,),
+            )
+            for table in ("attempts", "sessions", "progress", "set_puzzles", "sets"):
+                connection.execute(f"DELETE FROM {table} WHERE set_id = ?", (set_id,))
+        logger.info("Deleted set %s", set_id)
+
     def save_progress(self, progress: dict) -> None:
         """Insert or replace progress for one puzzle in one set."""
         record = {

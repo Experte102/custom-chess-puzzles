@@ -27,6 +27,7 @@ This is a living guideline, not a contract. Requirements may change; update this
 - [017_desktop_launch_fix.md](../tasks/017_desktop_launch_fix.md) — M6.1/M6.5 Python 3.14 install/launch fix and diagnostics.
 - [018_desktop_ux_controls_sprites.md](../tasks/018_desktop_ux_controls_sprites.md) — M6.1-M6.3, M6.5 textbox editing/key-repeat, theme dropdown, piece sprites, and UI/orientation fixes.
 - [019_larger_bundle_and_upgrade.md](../tasks/019_larger_bundle_and_upgrade.md) — M6.3/M6.5 50,000-puzzle bundle and upgrade of existing databases.
+- [020_delete_collection.md](../tasks/020_delete_collection.md) — M6.3 delete a collection.
 
 ## Out of scope
 
@@ -40,3 +41,4 @@ This is a living guideline, not a contract. Requirements may change; update this
 - 2026. 12. 28. — Version 2 (task 017): on Python 3.14+ install `pygame-ce` (drop-in `pygame` module with prebuilt wheels) instead of source-building `pygame`; keep `pygame` on 3.11–3.13. Document `--smoke` headless launch check and `scripts/check_env.py` install/editable-path doctor for M6.1/M6.5.
 - 2026. 12. 28. — Version 3 (task 018): refine M6.1-M6.3 desktop UX to require local piece sprites (not text letters), working textbox editing with key auto-repeat, and list dropdown selection for puzzle themes.
 - 2026. 12. 28. — Version 4 (task 019): bundle grown to 50,000 puzzles; existing databases receive new bundles while saved collections keep their puzzles.
+- 2026. 12. 28. — Version 5 (task 020): collections can be deleted, after a confirmation dialog.

@@ -23,7 +23,7 @@ python -m venv .venv
 
 `pip install -e ".[dev]"` installs `pygame` on Python 3.11–3.13 and the drop-in compatible `pygame-ce` wheel on Python 3.14+ (which has prebuilt Python 3.14 wheels, so no C compiler is needed). Always launch with `.venv\Scripts\python`, not a global `python`.
 
-Desktop app (pygame + python-chess): create/open collections with a searchable theme dropdown, solve with click/drag moves, legal-move and previous-move highlights, and track stats locally.
+Desktop app (pygame + python-chess): create/open/delete collections with a searchable theme dropdown, solve with click/drag moves, legal-move and previous-move highlights, and track stats locally.
 
 Legacy web UI (still available): `.\.venv\Scripts\python -m chess_puzzles.web` then open <http://127.0.0.1:8000/>.
 
