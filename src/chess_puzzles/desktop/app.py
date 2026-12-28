@@ -37,7 +37,19 @@ ALL_PUZZLES_COUNT = 10**6
 FORM_FIELDS = ("name", "count", "mastery_target", "rating_min", "rating_max", "seed")
 KEY_REPEAT_MS = (380, 32)  # delay before repeating, then interval
 TEXT_PAD = 12
-DELETE_DIALOG = (380, 290, 520, 232)
+CONFIRM_DIALOG = (380, 290, 520, 232)
+CONFIRM_TEXT = {  # action: (title, body, button label)
+    "delete": (
+        "Delete collection?",
+        "Its progress and history are deleted too, also from your stats. This cannot be undone.",
+        "Delete",
+    ),
+    "restart": (
+        "Start over?",
+        "Its progress and history are cleared, also from your stats. This cannot be undone.",
+        "Start over",
+    ),
+}
 DROPDOWN_FIELD = (676, 158, 540, 42)
 DROPDOWN_ROWS = 12
 DROPDOWN_ROW_H = 34
@@ -348,7 +360,7 @@ class DesktopApp:
         self._dropdown_drag = False
         self._caret_reset = 0
         self._active_buttons: list[Button] = []
-        self.pending_delete: dict[str, Any] | None = None
+        self.pending_confirm: tuple[str, dict[str, Any]] | None = None  # (action, set)
         self.solve: SolveState | None = None
         self.summary: dict[str, Any] | None = None
         self.stats_snapshot: dict[str, Any] | None = None
@@ -902,36 +914,48 @@ class DesktopApp:
             self.screen, self._color("muted"), (track.x, thumb_y, track.width, thumb_h), border_radius=3
         )
 
-    def _draw_delete_dialog(self) -> list[Button]:
+    def _ask_confirm(self, action: str, set_id: int) -> None:
+        training_set = self.db.get_set(set_id)
+        if training_set:
+            self.pending_confirm = (action, training_set)
+
+    def _draw_confirm_dialog(self) -> list[Button]:
         import pygame
 
         overlay = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
         overlay.fill((0, 0, 0, 150))
         self.screen.blit(overlay, (0, 0))
-        x, y, w, h = DELETE_DIALOG
-        self._draw_panel(DELETE_DIALOG, self._color("panel2"))
-        self._draw_text("Delete collection?", (x + 24, y + 18), font=self.font_mid)
-        self._draw_text(self.pending_delete["name"], (x + 24, y + 62), max_width=w - 48)
+        action, training_set = self.pending_confirm
+        title, body, label = CONFIRM_TEXT[action]
+        x, y, w, h = CONFIRM_DIALOG
+        self._draw_panel(CONFIRM_DIALOG, self._color("panel2"))
+        self._draw_text(title, (x + 24, y + 18), font=self.font_mid)
+        self._draw_text(training_set["name"], (x + 24, y + 62), max_width=w - 48)
         self._draw_wrapped(
-            "Its progress, sessions and attempts are deleted too, and no longer count "
-            "in your stats. This cannot be undone.",
+            body,
             (x + 24, y + 98),
             w - 48,
             self.font_small,
             self._color("muted"),
         )
         buttons = [
-            Button("Cancel", (x + w - 254, y + h - 66, 110, 44), "cancel_delete"),
-            Button("Delete", (x + w - 134, y + h - 66, 110, 44), "confirm_delete", danger=True),
+            Button("Cancel", (x + w - 254, y + h - 66, 110, 44), "cancel_confirm"),
+            Button(label, (x + w - 134, y + h - 66, 110, 44), "confirm", danger=True),
         ]
         for button in buttons:
             self._draw_button(button)
         return buttons
 
-    def _delete_pending_set(self) -> None:
-        spec, self.pending_delete = self.pending_delete, None
-        if spec is None:
+    def _run_confirmed(self) -> None:
+        if self.pending_confirm is None:
             return
+        (action, spec), self.pending_confirm = self.pending_confirm, None
+        if action == "restart":
+            self.restart_set(spec["set_id"])
+        else:
+            self._delete_set(spec)
+
+    def _delete_set(self, spec: dict[str, Any]) -> None:
         try:
             self.db.delete_set(spec["set_id"])
         except sqlite3.Error as exc:
@@ -1541,9 +1565,9 @@ class DesktopApp:
             "stats": self._draw_stats,
         }
         self._active_buttons = screens[self.screen_name]()
-        if self.pending_delete:
+        if self.pending_confirm:
             # The dialog is modal: only its buttons stay active.
-            self._active_buttons = self._draw_delete_dialog()
+            self._active_buttons = self._draw_confirm_dialog()
 
     # ---------------------- events ----------------------
     def _handle_event(self, event) -> None:
@@ -1595,12 +1619,12 @@ class DesktopApp:
     def _handle_click(self, pos):
         import pygame
 
-        if self.pending_delete:
+        if self.pending_confirm:
             button = self._button_hit(self._active_buttons, pos)
             if button:
                 self._handle_action(button.action)
-            elif not pygame.Rect(DELETE_DIALOG).collidepoint(pos):
-                self.pending_delete = None
+            elif not pygame.Rect(CONFIRM_DIALOG).collidepoint(pos):
+                self.pending_confirm = None
             return
 
         if self.screen_name == "new":
@@ -1703,9 +1727,9 @@ class DesktopApp:
     def _handle_key(self, event):
         import pygame
 
-        if self.pending_delete:
+        if self.pending_confirm:
             if event.key == pygame.K_ESCAPE:
-                self.pending_delete = None
+                self.pending_confirm = None
             return
         if self.screen_name == "new":
             self._handle_form_key(event)
@@ -1830,13 +1854,16 @@ class DesktopApp:
         elif name == "open":
             self.open_set(int(arg))
         elif name == "restart":
-            self.restart_set(int(arg))
+            if self.db.get_attempts(int(arg)):
+                self._ask_confirm("restart", int(arg))
+            else:
+                self.restart_set(int(arg))
         elif name == "delete":
-            self.pending_delete = self.db.get_set(int(arg))
-        elif name == "cancel_delete":
-            self.pending_delete = None
-        elif name == "confirm_delete":
-            self._delete_pending_set()
+            self._ask_confirm("delete", int(arg))
+        elif name == "cancel_confirm":
+            self.pending_confirm = None
+        elif name == "confirm":
+            self._run_confirmed()
         elif name == "history":
             self.load_history(arg)
 

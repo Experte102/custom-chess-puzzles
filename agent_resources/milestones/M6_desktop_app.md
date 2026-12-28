@@ -28,6 +28,7 @@ This is a living guideline, not a contract. Requirements may change; update this
 - [018_desktop_ux_controls_sprites.md](../tasks/018_desktop_ux_controls_sprites.md) — M6.1-M6.3, M6.5 textbox editing/key-repeat, theme dropdown, piece sprites, and UI/orientation fixes.
 - [019_larger_bundle_and_upgrade.md](../tasks/019_larger_bundle_and_upgrade.md) — M6.3/M6.5 50,000-puzzle bundle and upgrade of existing databases.
 - [020_delete_collection.md](../tasks/020_delete_collection.md) — M6.3 delete a collection.
+- [021_confirm_restart.md](../tasks/021_confirm_restart.md) — M6.3 confirm before restarting a collection.
 
 ## Out of scope
 
@@ -42,3 +43,4 @@ This is a living guideline, not a contract. Requirements may change; update this
 - 2026. 12. 28. — Version 3 (task 018): refine M6.1-M6.3 desktop UX to require local piece sprites (not text letters), working textbox editing with key auto-repeat, and list dropdown selection for puzzle themes.
 - 2026. 12. 28. — Version 4 (task 019): bundle grown to 50,000 puzzles; existing databases receive new bundles while saved collections keep their puzzles.
 - 2026. 12. 28. — Version 5 (task 020): collections can be deleted, after a confirmation dialog.
+- 2026. 12. 28. — Version 6 (task 021): restarting a collection that has attempts asks for confirmation.
