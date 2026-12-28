@@ -24,6 +24,7 @@ This is a living guideline, not a contract. Requirements may change; update this
 - [014_desktop_app.md](../tasks/014_desktop_app.md) — M6.1-M6.4 implementation.
 - [015_bundle_and_theme_coverage.md](../tasks/015_bundle_and_theme_coverage.md) — bundle/theme coverage for collection goals.
 - [016_desktop_verification_docs.md](../tasks/016_desktop_verification_docs.md) — M6.5 final verification/docs.
+- [017_desktop_launch_fix.md](../tasks/017_desktop_launch_fix.md) — M6.1/M6.5 Python 3.14 install/launch fix and diagnostics.
 
 ## Out of scope
 
@@ -34,3 +35,4 @@ This is a living guideline, not a contract. Requirements may change; update this
 ## Changelog
 
 - 2026. 11. 29. — Version 1: created for pygame desktop pivot (user request: local desktop app, Woodpecker-style collections, open-source puzzles, previous-move/legal-move indicators).
+- 2026. 12. 28. — Version 2 (task 017): on Python 3.14+ install `pygame-ce` (drop-in `pygame` module with prebuilt wheels) instead of source-building `pygame`; keep `pygame` on 3.11–3.13. Document `--smoke` headless launch check and `scripts/check_env.py` install/editable-path doctor for M6.1/M6.5.

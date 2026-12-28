@@ -23,6 +23,31 @@ python -m venv .venv
 .\.venv\Scripts\python -m chess_puzzles.desktop
 ```
 
+Environment doctor (stdlib-only script; works even when `import chess_puzzles` fails):
+
+```text
+.\.venv\Scripts\python scripts\check_env.py
+.\.venv\Scripts\python scripts\check_env.py --json
+```
+
+It checks Python version (>= 3.11), `.pth` files in site-packages pointing to nonexistent directories (stale editable installs), top-level imports for `chess_puzzles`, `chess`, `zstandard`, `pygame` (reporting `pygame` vs `pygame-ce` distribution/version), and the active checkout's `data/puzzles.csv.zst` bundle (resolved from the importable `chess_puzzles` package, matching `bundle_path()`). Exits 0 with `RESULT: ENV OK` or 1 with per-check fix commands.
+
+Desktop smoke check (headless SDL dummy driver; initializes DB via `DesktopApp.init_db`, runs `DesktopApp._init_pygame`, renders one frame via `_draw` + `pygame.display.flip`, and closes the DB cleanly):
+
+```text
+.\.venv\Scripts\python -m chess_puzzles.desktop --smoke
+# optional custom DB path (defaults to an auto-cleaned temp DB):
+.\.venv\Scripts\python -m chess_puzzles.desktop --smoke --db path\to\test.db
+```
+
+Prints `SMOKE OK: ...` and exits 0 on success; logs full traceback and prints `SMOKE FAIL: ...` with exit code 1 on error. If pygame is missing it prints an actionable install hint and exits 1 without a traceback.
+
+### Known pitfalls (diagnosed 2026-12-28)
+
+- **Python 3.14 + `pygame>=2.6` source build failure**: pygame 2.6.1 publishes no `cp314` wheels, so pip falls back to `pygame-2.6.1.tar.gz` (and tries to download SDL2 dev archives during build), failing with `ModuleNotFoundError: No module named 'setuptools._distutils.msvccompiler'`. Because pip installs dependencies before the project itself, an aborted dependency build leaves `chess-puzzles` uninstalled (`No module named 'chess_puzzles'`). Fix: `pyproject.toml` uses markers — `pygame-ce>=2.5.9; python_version >= '3.14'` (prebuilt `cp314` wheel providing the `pygame` module) and `pygame>=2.6; python_version < '3.14'`. To verify wheel resolution without building: `python -m pip install --dry-run --ignore-installed --no-deps -v pygame-ce` and check for a `.whl` (not `.tar.gz`).
+- **Shared `.venv` overwritten by worktree editable installs**: running `pip install -e .` inside a git worktree that shares a `.venv` rewrites `__editable__.chess_puzzles-*.pth` to `<worktree>\src`. After the worktree is deleted, Python's `site` module silently skips the missing path, so `import chess_puzzles` raises `ModuleNotFoundError` even though `pip list` still lists `chess-puzzles`. In worktrees use `PYTHONPATH=src` with the shared venv or create a dedicated venv. To repair a shared venv, run `<shared-venv>\Scripts\python -m pip install -e ".[dev]"` from the main checkout. `scripts\check_env.py` flags broken `.pth` paths.
+- **No `setuptools` in Python 3.12+ venvs by default**: `python -m venv` only seeds `pip`. Standard `pip install -e .` uses build isolation (installs `setuptools>=68` into an isolated env); `--no-build-isolation` fails with `Cannot import 'setuptools.build_meta'` unless you first `pip install setuptools` into the venv.
+
 Legacy web UI (optional): `.\.venv\Scripts\python -m chess_puzzles.web`
 
 POSIX equivalent: use `.venv/bin/python` instead of `.venv\Scripts\python`.
@@ -56,6 +81,7 @@ From a clean checkout, these commands must work as written. Keep this section in
 
 ## Changelog
 
+- 2026. 12. 28. — Task 017: Python 3.14 uses `pygame-ce` wheel instead of source-building `pygame`; added `scripts/check_env.py` environment doctor, `python -m chess_puzzles.desktop --smoke` headless smoke command, and documented shared-venv `.pth` pitfalls.
 - 2026. 12. 28. — Refreshed committed bundle to 10,000 curated Lichess CC0 puzzles (task 015), with >= 1,500 each of `mateIn2`, `fork`, `pin`, `skewer`; smoke test asserts `>= 5000` loaded puzzles instead of an exact size.
 - 2026. 11. 29. — Version 3: documented the automated real-bundle end-to-end smoke test and confirmed the committed bundle contains 5,000 puzzles.
 - 2026. 11. 29. — Version 2: Python/pytest/ruff commands, venv setup, and TestClient-based headless verification documented.

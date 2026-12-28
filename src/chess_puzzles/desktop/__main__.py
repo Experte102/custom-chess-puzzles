@@ -1,6 +1,67 @@
-﻿"""Run the desktop app with ``python -m chess_puzzles.desktop``."""
+"""Run the desktop app with ``python -m chess_puzzles.desktop``."""
 
-from .app import run
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import tempfile
+from contextlib import ExitStack
+from pathlib import Path
+
+from .app import DesktopApp, missing_pygame_message, pygame_available, run
+
+logger = logging.getLogger(__name__)
+
+
+def _smoke(db_path: Path | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    os.environ["SDL_AUDIODRIVER"] = "dummy"
+    if not pygame_available():
+        message = missing_pygame_message()
+        logger.error(message)
+        print(message)
+        return 1
+
+    import pygame
+
+    resolved_db: Path | None = db_path
+    try:
+        with ExitStack() as stack:
+            if resolved_db is None:
+                tmp = stack.enter_context(tempfile.TemporaryDirectory())
+                resolved_db = Path(tmp) / "smoke.db"
+            app = DesktopApp(db_path=resolved_db)
+            stack.callback(pygame.quit)
+            stack.callback(app.close)
+            app.init_db()
+            app._init_pygame()
+            app.refresh_sets()
+            app._draw()
+            pygame.display.flip()
+    except Exception as exc:
+        logger.exception("Desktop smoke failed")
+        print(f"SMOKE FAIL: {type(exc).__name__}: {exc}")
+        return 1
+
+    print(f"SMOKE OK: desktop app initialized and rendered one frame (db={resolved_db})")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Chess Puzzles desktop app")
+    parser.add_argument(
+        "--smoke",
+        action="store_true",
+        help="Run headless smoke check (init DB + pygame + render one frame) and exit",
+    )
+    parser.add_argument("--db", type=Path, default=None, help="Optional SQLite DB path")
+    args = parser.parse_args(argv)
+    if args.smoke:
+        return _smoke(db_path=args.db)
+    return run(db_path=args.db)
+
 
 if __name__ == "__main__":
-    raise SystemExit(run())
+    raise SystemExit(main())
