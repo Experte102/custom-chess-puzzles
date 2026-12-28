@@ -1,0 +1,36 @@
+﻿# M6 — Desktop app pivot
+
+- Status: In progress
+- Goal: Deliver a local Python desktop (pygame) puzzle trainer that reuses the existing core/data layers and supports Woodpecker-style collection solving.
+
+This is a living guideline, not a contract. Requirements may change; update this file and its changelog first when scope changes.
+
+## Requirements
+
+- **M6.1 — Desktop shell and board.** A pygame desktop app launches locally (`python -m chess_puzzles.desktop`) and renders a readable chess board from FEN with local piece assets (no CDN), player-side orientation, coordinates, previous-move highlight, check highlight, and legal-move indicators.
+  - Acceptance: app launches with documented command; board/helper logic has automated tests for orientation, last-move/check markers, and legal targets; no network/CDN assets.
+- **M6.2 — Solve interaction.** The player can enter moves by click and drag-drop; promotions are selectable; illegal moves are blocked with clear feedback; opponent replies auto-play; correct/incorrect results update mastery/progress and persist attempts/session state via existing core/data APIs.
+  - Acceptance: automated tests cover move application/feedback/progress persistence for solve flows; manual smoke path documented.
+- **M6.3 — Collections and repetition.** Users can create named collections (count, rating min/max, themes, seed/random), save them, list/open them, continue unfinished work, and restart/run a mastered collection again (fresh mastery pass). Theme filters cover common tactic goals including mate-in-2, fork, skewer, and pin.
+  - Acceptance: tests cover collection creation/filtering/restart behavior using existing DB/contracts; UI exposes the controls.
+- **M6.4 — Stats and review.** The desktop app shows session summary and stats/history (overall, streaks, theme/rating breakdown, per-puzzle history) using existing stats/data records.
+  - Acceptance: tests cover stats rendering helpers/data wiring; stats view reachable from the app.
+- **M6.5 — Verification and docs.** Automated tests and lint pass; README/testing docs describe desktop run/test commands and data attribution.
+  - Acceptance: `python -m pytest` and `python -m ruff check .` pass; docs updated.
+
+## Related tasks
+
+- [013_desktop_pivot_plan.md](../tasks/013_desktop_pivot_plan.md) — M6 planning/docs.
+- [014_desktop_app.md](../tasks/014_desktop_app.md) — M6.1-M6.4 implementation.
+- [015_bundle_and_theme_coverage.md](../tasks/015_bundle_and_theme_coverage.md) — bundle/theme coverage for collection goals.
+- [016_desktop_verification_docs.md](../tasks/016_desktop_verification_docs.md) — M6.5 final verification/docs.
+
+## Out of scope
+
+- Puzzle generation, engine analysis, online play, accounts, multiplayer.
+- Web UI feature parity work (web remains legacy/untouched unless needed).
+- Runtime puzzle downloads.
+
+## Changelog
+
+- 2026. 11. 29. — Version 1: created for pygame desktop pivot (user request: local desktop app, Woodpecker-style collections, open-source puzzles, previous-move/legal-move indicators).

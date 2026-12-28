@@ -9,16 +9,16 @@ A local-first chess puzzle database for a single user who wants to drill tactics
 ## Goals
 
 - Ship with thousands of ready-to-solve puzzles so a fresh install needs no download, import, or account setup.
-- Let the user choose a set of *n* puzzles by rating range and themes, with a repeatable random seed, and repeat until each puzzle reaches a configurable consecutive-correct mastery threshold.
+- Let the user choose a collection of *n* puzzles by rating range and themes, with a repeatable random seed, and repeat until each puzzle reaches a configurable consecutive-correct mastery threshold (Woodpecker-style). Collections can be continued and restarted for a fresh pass.
 - Record attempts and sessions; show accuracy, per-puzzle history, theme/rating breakdown, daily streaks, and personal bests.
-- Provide a basic, clear browser UI with a click-to-move board.
+- Provide a basic, clear local desktop UI (pygame + python-chess) with click/drag moves, previous-move indicator, and legal-move indication.
 - Qualities: pure and deterministic core rules, offline use after install, quick first launch, small readable codebase.
 
 ## Non-goals / constraints
 
 - No puzzle generation, engine analysis, online play, accounts, or multi-user support in the MVP.
 - No user-facing CSV import in the MVP; the curated dataset is fixed at build time.
-- No frontend build step or CDN assets; the UI is server-rendered HTML with minimal local JavaScript.
+- No CDN assets or runtime puzzle downloads. The desktop UI uses pygame; legacy web UI may remain in-tree but is not the primary interface.
 - Python 3.11+, standard-library SQLite, and open-source dependencies only. Puzzles must come from a source whose license permits redistribution; the bundle must include attribution.
 - Time and randomness are injected into core logic so behaviour can be tested deterministically.
 
@@ -34,6 +34,9 @@ A local-first chess puzzle database for a single user who wants to drill tactics
 Detailed, testable requirements live in the per-milestone files under [milestones/](milestones/), indexed by [milestones_specification.md](milestones_specification.md). This document gives the direction; milestone files give the acceptance criteria.
 
 ## Changelog
+
+- 2026. 11. 29. ? Version 3: pivoted primary UI to local pygame desktop app (python-chess) per user request; kept core/data/DB/bundle contracts compatible. Web UI retained as legacy.
+
 
 - 2026. 11. 29. — Version 2: product direction set (local web app, bundled Lichess puzzles, mastery-threshold repetition, four stat areas, single user).
 - 2026. 11. 29. — Version 1: template placeholder created.
