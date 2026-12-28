@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import random
 import re
+import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -679,7 +680,7 @@ class DesktopApp:
         self.clock = pygame.time.Clock()
         self.font = pygame.font.SysFont("segoeui", 22) or pygame.font.Font(None, 22)
         self.font_small = pygame.font.SysFont("segoeui", 18) or pygame.font.Font(None, 18)
-        self.font_big = pygame.font.SysFont("segoeuibold", 34) or pygame.font.Font(None, 34)
+        self.font_big = pygame.font.SysFont("segoeui", 34, bold=True) or pygame.font.Font(None, 34)
         # piece font: try common symbol-capable fonts, fallback
         for name in ["segoeuisymbol", "dejavusans", "arialunicodeMS", "segoeui"]:
             f = pygame.font.SysFont(name, 54)
@@ -1369,8 +1370,33 @@ class DesktopApp:
             self.load_history(action.split(":", 1)[1])
 
 
+def missing_pygame_message() -> str:
+    exe = sys.executable or "python"
+    return (
+        f"Pygame is not installed for this Python interpreter ({exe}). "
+        f'Run `"{exe}" -m pip install -e ".[dev]"` (installs pygame-ce on Python 3.14+ and '
+        "pygame on Python 3.11-3.13), or install it directly with "
+        f'`"{exe}" -m pip install pygame-ce` (Python 3.14+) or `"{exe}" -m pip install pygame`.'
+    )
+
+
+def pygame_available() -> bool:
+    try:
+        import pygame  # noqa: F401
+    except ModuleNotFoundError as exc:
+        if exc.name in ("pygame", "pygame_ce"):
+            return False
+        raise
+    return True
+
+
 def run(db_path: Path | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    if not pygame_available():
+        message = missing_pygame_message()
+        logger.error(message)
+        print(message)
+        return 1
     app = DesktopApp(db_path=db_path)
     return app.run()
 

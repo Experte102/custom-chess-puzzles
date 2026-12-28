@@ -21,9 +21,31 @@ python -m venv .venv
 .\.venv\Scripts\python -m chess_puzzles.desktop
 ```
 
+`pip install -e ".[dev]"` installs `pygame` on Python 3.11–3.13 and the drop-in compatible `pygame-ce` wheel on Python 3.14+ (which has prebuilt Python 3.14 wheels, so no C compiler is needed). Always launch with `.venv\Scripts\python`, not a global `python`.
+
 Desktop app (pygame + python-chess): create/open collections, solve with click/drag moves, legal-move and previous-move highlights, and track stats locally.
 
-Legacy web UI (still available): ` .\.venv\Scripts\python -m chess_puzzles.web` then open <http://127.0.0.1:8000/>.
+Legacy web UI (still available): `.\.venv\Scripts\python -m chess_puzzles.web` then open <http://127.0.0.1:8000/>.
+
+### Troubleshooting install or launch
+
+Run these from the repository root with the same `.venv` interpreter that fails:
+
+```powershell
+# 1. Environment doctor: works even when `import chess_puzzles` fails.
+#    Checks Python version, stale editable .pth paths (e.g. deleted worktrees),
+#    package imports (pygame/pygame-ce, chess, zstandard), and puzzle bundle.
+.\.venv\Scripts\python scripts\check_env.py
+
+# 2. Headless desktop smoke check: initializes DB + pygame (SDL dummy driver),
+#    renders one frame, and exits 0 printing `SMOKE OK` (or exits 1 with logs).
+.\.venv\Scripts\python -m chess_puzzles.desktop --smoke
+```
+
+Common causes of `ModuleNotFoundError`:
+
+- `No module named 'chess_puzzles'`: the editable install did not finish (for example because `pip install -e ".[dev]"` aborted on a dependency), you used the wrong Python interpreter, or `.venv` was overwritten by an editable install from a temporary worktree that was later deleted. Re-run `.\.venv\Scripts\python -m pip install -e ".[dev]"` from this repository root and check `scripts\check_env.py`.
+- `No module named 'pygame'`: run `.\.venv\Scripts\python -m pip install pygame-ce` on Python 3.14+ (or `pygame` on Python 3.11–3.13).
 
 On POSIX systems use `.venv/bin/python` instead of `.venv\Scripts\python`.
 

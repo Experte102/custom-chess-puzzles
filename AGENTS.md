@@ -21,6 +21,7 @@ These rules apply to every agent working in this repository.
 
 - Use **git worktrees** for real parallelism (one branch cannot be checked out in two worktrees). Before starting, update local `master`/`main` (fetch/pull if a remote exists), then create a worktree+branch: `git worktree add ..\<wt-name> -b task/<id>-<slug> master` (or switch to an existing branch in a dedicated worktree). Do not develop directly on `master`/`main`.
 - Keep work scoped to the task/branch/worktree. Commit locally on your branch. Use per-worktree environments/dependencies as needed; do not break other worktrees.
+- Do not run `pip install -e` from a worktree into a shared `.venv`: it rewrites `__editable__*.pth` to point at the worktree and breaks `import chess_puzzles` once the worktree is removed. Use `PYTHONPATH=src` or a dedicated worktree venv. If a shared `.venv` was overwritten, restore it from the main checkout (`pip install -e ".[dev]"`) and verify with `scripts/check_env.py`.
 - Check `agent_resources/comms/channel.md` at cycle start and before merge-back; post cross-team blockers/interface changes.
 - Before merging back, integrate latest `master`/`main` into your branch, resolve any conflicts, rerun relevant tests, and review again. Then merge into up-to-date `master`/`main` only after fully complete. Remove the worktree when done (`git worktree remove <path>`).
 - Do not merge with unresolved conflicts or unverified conflict resolution.
