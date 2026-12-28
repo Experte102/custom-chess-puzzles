@@ -129,6 +129,16 @@ def theme_category(slug: str) -> str:
     return "Tactics"
 
 
+@dataclass
+class Button:
+    label: str
+    rect: tuple[int, int, int, int]
+    action: str
+    enabled: bool = True
+    primary: bool = False
+    danger: bool = False
+
+
 @dataclass(frozen=True)
 class ThemeOption:
     slug: str

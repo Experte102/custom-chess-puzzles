@@ -27,6 +27,10 @@ Desktop app (pygame + python-chess): create/open/delete collections with a searc
 
 Legacy web UI (still available): `.\.venv\Scripts\python -m chess_puzzles.web` then open <http://127.0.0.1:8000/>.
 
+### Engine analysis (optional)
+
+After you solve or fail a puzzle, **Analyze** opens a board with engine evaluation. It needs a UCI engine such as [Stockfish](https://stockfishchess.org/download/) (GPLv3, not bundled). Put the executable in `%USERPROFILE%\.chess_puzzles\engine`, or have `stockfish` on `PATH`, or set `CHESS_PUZZLES_ENGINE` to its full path.
+
 ### Troubleshooting install or launch
 
 Run these from the repository root with the same `.venv` interpreter that fails:

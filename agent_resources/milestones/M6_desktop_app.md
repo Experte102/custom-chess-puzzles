@@ -17,6 +17,8 @@ This is a living guideline, not a contract. Requirements may change; update this
   - Acceptance: tests cover stats rendering helpers/data wiring; stats view reachable from the app.
 - **M6.5 — Verification and docs.** Automated tests and lint pass; README/testing docs describe desktop run/test commands and data attribution.
   - Acceptance: `python -m pytest` and `python -m ruff check .` pass; docs updated.
+- **M6.6 — Engine analysis.** After an attempt, the user can analyse the puzzle with a local UCI engine: step through the solution or their own moves, try moves for either side, and see an evaluation bar, top lines, and best-move arrow.
+  - Acceptance: analysis never changes training data; the UI stays responsive; the app works without an engine; tests need no installed engine.
 
 ## Related tasks
 
@@ -29,10 +31,11 @@ This is a living guideline, not a contract. Requirements may change; update this
 - [019_larger_bundle_and_upgrade.md](../tasks/019_larger_bundle_and_upgrade.md) — M6.3/M6.5 50,000-puzzle bundle and upgrade of existing databases.
 - [020_delete_collection.md](../tasks/020_delete_collection.md) — M6.3 delete a collection.
 - [021_confirm_restart.md](../tasks/021_confirm_restart.md) — M6.3 confirm before restarting a collection.
+- [022_engine_analysis.md](../tasks/022_engine_analysis.md) — M6.6 engine analysis.
 
 ## Out of scope
 
-- Puzzle generation, engine analysis, online play, accounts, multiplayer.
+- Puzzle generation, bundling an engine, online play, accounts, multiplayer.
 - Web UI feature parity work (web remains legacy/untouched unless needed).
 - Runtime puzzle downloads.
 
@@ -44,3 +47,4 @@ This is a living guideline, not a contract. Requirements may change; update this
 - 2026. 12. 28. — Version 4 (task 019): bundle grown to 50,000 puzzles; existing databases receive new bundles while saved collections keep their puzzles.
 - 2026. 12. 28. — Version 5 (task 020): collections can be deleted, after a confirmation dialog.
 - 2026. 12. 28. — Version 6 (task 021): restarting a collection that has attempts asks for confirmation.
+- 2026. 12. 28. — Version 7 (task 022): added M6.6 engine analysis on user request (previously out of scope).
