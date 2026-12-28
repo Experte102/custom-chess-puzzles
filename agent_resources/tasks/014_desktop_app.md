@@ -1,7 +1,7 @@
 ﻿# Desktop app implementation (pygame)
 
 - Created at: 2026. 11. 29.
-- Status: Backlog
+- Status: Finished
 - Updated at: 2026. 11. 29.
 
 ## Short description
@@ -28,8 +28,13 @@ Build a new `src/chess_puzzles/desktop/` adapter that reuses `core` and `data`:
 
 ## Logs
 
+- 2026. 11. 29. [Status, Backlog -> In progress] Started implementation.
 - 2026. 11. 29. [Comment] Task created from M6 planning.
+- 2026. 12. 28. [Comment] Implemented pygame desktop adapter (home/new/solve/summary/stats), legal-move/last-move/check highlights, click+drag+promotion, mastery/session persistence, restart/reset flow.
+- 2026. 12. 28. [Comment] Verification (wt-task014, PYTHONPATH=src): `pytest -q` 91 passed, 1 warning (existing Starlette deprecation); `ruff check .` clean; `python -c "from chess_puzzles.desktop.app import DesktopApp; print('ok')"` ok. GUI smoke used SDL dummy/pygame-ce in venv because pygame wheel unavailable for Python 3.14 here.
+- 2026. 12. 28. [Status, In progress -> Finished] Ready for merge.
 
 ## Comments
 
 - 
+
