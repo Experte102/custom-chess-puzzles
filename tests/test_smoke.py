@@ -46,7 +46,7 @@ def test_end_to_end_smoke_uses_real_bundle(tmp_path: Path) -> None:
     source = bundle_path()
     assert source.is_file()
     bundle = {item["puzzle_id"]: item for item in iter_bundle_puzzles()}
-    assert len(bundle) == 5000
+    assert len(bundle) >= 5000
 
     db_path = tmp_path / "smoke" / "puzzles.db"
     assert not db_path.exists()

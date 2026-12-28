@@ -6,7 +6,7 @@ No puzzle generation, no downloads, no account setup: start the app and solve.
 
 ## Features
 
-- Bundled puzzle database (5,000 curated puzzles, CC0 from Lichess), auto-loaded on first launch.
+- Bundled puzzle database (10,000 curated puzzles, CC0 from Lichess, including 1,500+ each of mate-in-2, fork, pin, and skewer; see [data/README.md](data/README.md)), auto-loaded on first launch.
 - Set builder: count/rating/mastery presets, a checkbox list of real bundled themes, and a random-seed button; every field can still be edited manually.
 - Mastery loop: correct solves build a streak; a mistake resets it and requeues the puzzle.
 - Stats: per-puzzle history and accuracy, session summaries, theme/rating breakdown, streaks, and personal bests; reachable from the navigation with a bounded, filterable puzzle list.
