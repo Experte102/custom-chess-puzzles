@@ -243,16 +243,16 @@ def test_delete_collection_asks_then_removes_only_that_set(app):
 
     click_button(app, f"delete:{doomed}")
     key(app, pygame.K_ESCAPE)
-    assert app.pending_delete is None
+    assert app.pending_confirm is None
     click_button(app, f"delete:{doomed}")
-    click_button(app, "cancel_delete")
+    click_button(app, "cancel_confirm")
     click_button(app, f"delete:{doomed}")
     click(app, (5, 5))
-    assert app.pending_delete is None
+    assert app.pending_confirm is None
     assert len(app.sets) == 2
 
     click_button(app, f"delete:{doomed}")
-    click_button(app, "confirm_delete")
+    click_button(app, "confirm")
     assert [entry["spec"]["set_id"] for entry in app.sets] == [kept]
     assert app.selected_set_id == kept
     connection = app.db._require_connection()
@@ -261,3 +261,20 @@ def test_delete_collection_asks_then_removes_only_that_set(app):
         assert owners == {kept}, table
     assert connection.execute("SELECT COUNT(*) FROM session_state").fetchone()[0] == 1
     assert app.db.find_puzzles({"count": 1, "seed": 0})
+
+
+def test_restart_asks_only_when_there_is_progress_to_lose(app):
+    start_set(app)
+    set_id = app.solve.set_id
+    click_button(app, f"restart:{set_id}")
+    assert app.pending_confirm is None
+
+    app.play_move(wrong_move(app))
+    app._draw()
+    click_button(app, f"restart:{set_id}")
+    click_button(app, "cancel_confirm")
+    assert len(app.db.get_attempts(set_id)) == 1
+    click_button(app, f"restart:{set_id}")
+    click_button(app, "confirm")
+    assert app.db.get_attempts(set_id) == []
+    assert app.screen_name == "solve"

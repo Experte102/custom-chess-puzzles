@@ -183,3 +183,9 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: task 020 / M6.3, branch `task/020-delete-collection`, worktree `wt-task020`
 - Message: Collections can be deleted from the desktop collections screen after confirming.
 - Action/Decision: New repository method `delete_set(set_id)`; it also removes the set's progress, attempts, sessions, and pinned puzzles. pytest 122 passed.
+
+## 2026. 12. 28. 19:01 - [021] -> [all] - confirm before restart (task 021)
+- Status: Resolved
+- Context: task 021 / M6.3, branch `task/021-confirm-restart`, worktree `wt-task021`
+- Message: Restarting a collection with attempts now asks first.
+- Action/Decision: Desktop only; `DesktopApp.pending_confirm` drives the shared dialog. pytest 123 passed.
