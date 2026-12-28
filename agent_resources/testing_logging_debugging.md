@@ -20,8 +20,10 @@ python -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
 .\.venv\Scripts\python -m pytest
 .\.venv\Scripts\python -m ruff check .
-.\.venv\Scripts\python -m chess_puzzles.web
+.\.venv\Scripts\python -m chess_puzzles.desktop
 ```
+
+Legacy web UI (optional): `.\.venv\Scripts\python -m chess_puzzles.web`
 
 POSIX equivalent: use `.venv/bin/python` instead of `.venv\Scripts\python`.
 

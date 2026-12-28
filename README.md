@@ -7,7 +7,7 @@ No puzzle generation, no downloads, no account setup: start the app and solve.
 ## Features
 
 - Bundled puzzle database (10,000 curated puzzles, CC0 from Lichess, including 1,500+ each of mate-in-2, fork, pin, and skewer; see [data/README.md](data/README.md)), auto-loaded on first launch.
-- Set builder: count/rating/mastery presets, a checkbox list of real bundled themes, and a random-seed button; every field can still be edited manually.
+- Collection builder: choose count/rating range/themes/seed/mastery and save collections for repeated runs.
 - Mastery loop: correct solves build a streak; a mistake resets it and requeues the puzzle.
 - Stats: per-puzzle history and accuracy, session summaries, theme/rating breakdown, streaks, and personal bests; reachable from the navigation with a bounded, filterable puzzle list.
 - Readable board with local piece sprites, played from your side of the board, with coordinates, previous-move/check highlights, legal-move hints, a SAN move list, and automatic opponent replies.
@@ -18,10 +18,14 @@ No puzzle generation, no downloads, no account setup: start the app and solve.
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
-.\.venv\Scripts\python -m chess_puzzles.web
+.\.venv\Scripts\python -m chess_puzzles.desktop
 ```
 
-Open <http://127.0.0.1:8000/>. On POSIX systems use `.venv/bin/python` instead of `.venv\Scripts\python`.
+Desktop app (pygame + python-chess): create/open collections, solve with click/drag moves, legal-move and previous-move highlights, and track stats locally.
+
+Legacy web UI (still available): ` .\.venv\Scripts\python -m chess_puzzles.web` then open <http://127.0.0.1:8000/>.
+
+On POSIX systems use `.venv/bin/python` instead of `.venv\Scripts\python`.
 
 The local database is created automatically on first launch. No import step is needed.
 
