@@ -56,7 +56,7 @@ All shapes are plain JSON-serializable dictionaries. Timestamps are ISO-8601 UTC
 
 - **Owner:** data adapter (task 002)
 - **Shape:** `class Database` constructed with `db_path: Path`; methods `initialize()`, `close()`, `find_puzzles(spec) -> list[dict]`, `get_puzzle(puzzle_id) -> dict | None`, `save_set(spec) -> dict`, `get_set(set_id) -> dict | None`, `list_sets() -> list[dict]`, `save_progress(progress) -> None`, `get_progress(set_id) -> list[dict]`, `save_attempt(attempt) -> dict`, `get_attempts(set_id=None) -> list[dict]`, `save_session(session) -> dict`, `get_session(session_id) -> dict | None`, `save_session_state(session_id, state) -> None`, `load_session_state(session_id) -> dict | None`, `list_sessions(set_id=None) -> list[dict]`.
-- **Guarantees:** `initialize()` is idempotent and loads the bundle only once; `save_*` assigns and returns integer IDs where the input has `None`; all inputs/outputs are plain dicts matching the contracts above; session state is stored as JSON.
+- **Guarantees:** `initialize()` is idempotent and imports each bundle version only once, adding missing puzzles to existing databases; sets saved before such an upgrade keep their puzzles (`set_puzzles`), which `find_puzzles` returns when given their `set_id`; `save_*` assigns and returns integer IDs where the input has `None`; all inputs/outputs are plain dicts matching the contracts above; session state is stored as JSON.
 - **Consumers:** web app factory and routes (tasks 004, 005), smoke test (task 006).
 
 ## Notes

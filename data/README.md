@@ -35,34 +35,34 @@ byte-identical `.zst` file):
 2. Keep bounded top-ranked pools per band (general pool plus per-theme pools).
 3. Select unique puzzles quota-first, deduplicating by `PuzzleId`:
    - global minimums for priority themes: `mateIn2`, `fork`, `pin`, `skewer`
-     each **>= 1500** unique puzzles, drawn across bands proportionally to band
+     each **>= 7500** unique puzzles, drawn across bands proportionally to band
      targets;
-   - global minimums for secondary themes: `mateIn3` **>= 600** and
-     `discoveredAttack` **>= 600**;
-   - per-band minimum of 50 slots for each major theme (`fork`, `pin`,
+   - global minimums for secondary themes: `mateIn3` **>= 3000** and
+     `discoveredAttack` **>= 3000**;
+   - per-band minimum of 250 slots for each major theme (`fork`, `pin`,
      `skewer`, `discovery`, `mate`, `advantage`, `middlegame`, `endgame`) so
      every major theme appears in every band.
 4. Fill remaining band slots from each band's general pool to exact band
-   targets: `2000 / 3000 / 3000 / 2000` (**10,000 puzzles total**).
+   targets: `10000 / 15000 / 15000 / 10000` (**50,000 puzzles total**).
 5. Re-read and verify validity, unique IDs, exact band counts, and theme
    minimums. Lichess spells "discovery" as `discoveredAttack` or
    `discoveredCheck`; those aliases count towards `discovery` during selection
    and verification, while raw `Themes` values are kept unchanged.
 
-Committed bundle snapshot (seed `20261129`, compressed size 680,884 bytes,
-SHA-256 `742DB8B1064E94275E40A6037A14B6F8925142D9FF87851DFAB89A43F8C4C4E1`):
+Committed bundle snapshot (seed `20261129`, compressed size 3,417,888 bytes,
+SHA-256 `B8867D7E4588700DD3591CE83D37A988505E2D5A19C2F17272AA8BBB4346B83D`):
 
 | Theme | Count |
 | --- | ---: |
-| `mateIn2` | 1,890 |
-| `fork` | 1,977 |
-| `pin` | 1,741 |
-| `skewer` | 1,550 |
-| `mateIn3` | 707 |
-| `discoveredAttack` | 772 |
-| `endgame` | 4,839 |
-| `middlegame` | 4,779 |
+| `mateIn2` | 7,769 |
+| `fork` | 7,962 |
+| `pin` | 7,707 |
+| `skewer` | 7,500 |
+| `mateIn3` | 3,000 |
+| `discoveredAttack` | 3,000 |
+| `endgame` | 24,558 |
+| `middlegame` | 23,353 |
 
-Counts are literal theme tags across all 10,000 puzzles, so sets of 1,000
+Counts are literal theme tags across all 50,000 puzzles, so sets of 7,500
 mate-in-two, fork, pin, or skewer puzzles can be built offline without any
 download.
