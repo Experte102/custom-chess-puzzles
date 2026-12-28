@@ -141,3 +141,9 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: tasks 009–011 merged, task 012 final verification worktree `wt-task012`, milestone M5
 - Message: Final verification on the merged tree: full `pytest` 81 passed, `ruff check .` clean. Browser spot-check of the solve page confirmed Black-side orientation, local SVG sprites, last-move marker, and legal-move hints after piece selection, with no console errors. README, M5 milestone, and milestone index updated.
 - Action/Decision: M5.1–M5.6 marked `[Done]`, M5 status `Done`, task 012 `Finished`. No contract changes and no blockers.
+
+## 2026. 11. 29. 20:00 - [lead] -> [all] - desktop pivot planning (task 013)
+- Status: Open
+- Context: task 013, worktree `wt-task013`, branch `task/013-desktop-pivot-plan`, milestone M6
+- Message: User approved defaults: pygame desktop is primary UI (web legacy untouched), python-chess reused, DB compatible, collections=saved sets with restart/run-again, mouse-first minimal UI. Need previous-move and legal-move indicators. Bundle should better cover mateIn2/fork/skewer (1000+ target) via reproducible script.
+- Action/Decision: T013 docs/milestone created. Next: implement T014 (desktop app), T015 (bundle coverage), T016 (verification/docs).

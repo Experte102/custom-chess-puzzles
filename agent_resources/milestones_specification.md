@@ -20,6 +20,7 @@ Version 3 (2026. 11. 29). This file is the entry point for milestone scope; the 
 | M3 | Local web application | Done | [M3_web_application.md](milestones/M3_web_application.md) |
 | M4 | Verification and documentation | Done | [M4_verification_and_docs.md](milestones/M4_verification_and_docs.md) |
 | M5 | Usability and interaction | Done | [M5_usability_and_interaction.md](milestones/M5_usability_and_interaction.md) |
+| M6 | Desktop app pivot | In progress | [M6_desktop_app.md](milestones/M6_desktop_app.md) |
 
 ## Cross-cutting priority: testing, logging, debugging
 
@@ -43,6 +44,7 @@ The testing/logging/debugging environment is **high priority** and must stay eas
 
 ## Changelog
 
+- 2026. 11. 29. ? Version 4: added M6 desktop pivot (pygame + python-chess), keeping core/data contracts compatible; web UI retained as legacy.
 - 2026. 11. 29. — Final verification passed: 67 pytest tests and ruff clean; M1–M4 marked Done in the index.
 - 2026. 11. 29. — M5 completed after tasks 009–011 and final verification (81 tests passed, ruff clean).
 - 2026. 11. 29. — Version 3: added M5 for usability and interaction improvements requested by the user; tasks 008–011 created.
