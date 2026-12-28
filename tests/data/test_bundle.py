@@ -64,6 +64,26 @@ def test_committed_bundle_contains_unique_valid_puzzles() -> None:
     assert MAJOR_THEMES <= themes
 
 
+def test_committed_bundle_covers_woodpecker_theme_goals() -> None:
+    theme_counts: Counter[str] = Counter()
+    for puzzle in iter_bundle_puzzles():
+        theme_counts.update(puzzle["themes"])
+
+    for theme in ("mateIn2", "fork", "pin", "skewer"):
+        assert theme_counts[theme] >= 1000, (
+            f"{theme} has only {theme_counts[theme]} puzzles (need >= 1000)"
+        )
+    for theme, minimum in {
+        "mateIn3": 600,
+        "discoveredAttack": 600,
+        "endgame": 1000,
+        "middlegame": 1000,
+    }.items():
+        assert theme_counts[theme] >= minimum, (
+            f"{theme} has only {theme_counts[theme]} puzzles (need >= {minimum})"
+        )
+
+
 @pytest.mark.parametrize(
     ("field", "value", "message"),
     [
