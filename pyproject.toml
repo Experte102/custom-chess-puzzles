@@ -28,7 +28,7 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-chess_puzzles = ["web/templates/*.html", "web/static/*"]
+chess_puzzles = ["web/templates/*.html", "web/static/*", "desktop/assets/pieces/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

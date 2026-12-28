@@ -42,6 +42,8 @@ Desktop smoke check (headless SDL dummy driver; initializes DB via `DesktopApp.i
 
 Prints `SMOKE OK: ...` and exits 0 on success; logs full traceback and prints `SMOKE FAIL: ...` with exit code 1 on error. If pygame is missing it prints an actionable install hint and exits 1 without a traceback.
 
+Desktop UI tests (`tests/desktop/test_desktop_ui.py`) run headless: they send real pygame events through `DesktopApp._handle_event` and call `_draw` between them. To inspect a screen visually, set `SDL_VIDEODRIVER=dummy`, call `app._draw()`, then `pygame.image.save(app.screen, "out.png")`.
+
 ### Known pitfalls (diagnosed 2026-12-28)
 
 - **Python 3.14 + `pygame>=2.6` source build failure**: pygame 2.6.1 publishes no `cp314` wheels, so pip falls back to `pygame-2.6.1.tar.gz` (and tries to download SDL2 dev archives during build), failing with `ModuleNotFoundError: No module named 'setuptools._distutils.msvccompiler'`. Because pip installs dependencies before the project itself, an aborted dependency build leaves `chess-puzzles` uninstalled (`No module named 'chess_puzzles'`). Fix: `pyproject.toml` uses markers — `pygame-ce>=2.5.9; python_version >= '3.14'` (prebuilt `cp314` wheel providing the `pygame` module) and `pygame>=2.6; python_version < '3.14'`. To verify wheel resolution without building: `python -m pip install --dry-run --ignore-installed --no-deps -v pygame-ce` and check for a `.whl` (not `.tar.gz`).
@@ -81,6 +83,7 @@ From a clean checkout, these commands must work as written. Keep this section in
 
 ## Changelog
 
+- 2026. 12. 28. — Task 018: added event-driven headless desktop UI tests and documented how to capture desktop screenshots.
 - 2026. 12. 28. — Task 017: Python 3.14 uses `pygame-ce` wheel instead of source-building `pygame`; added `scripts/check_env.py` environment doctor, `python -m chess_puzzles.desktop --smoke` headless smoke command, and documented shared-venv `.pth` pitfalls.
 - 2026. 12. 28. — Refreshed committed bundle to 10,000 curated Lichess CC0 puzzles (task 015), with >= 1,500 each of `mateIn2`, `fork`, `pin`, `skewer`; smoke test asserts `>= 5000` loaded puzzles instead of an exact size.
 - 2026. 11. 29. — Version 3: documented the automated real-bundle end-to-end smoke test and confirmed the committed bundle contains 5,000 puzzles.

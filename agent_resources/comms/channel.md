@@ -165,3 +165,9 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: task 017 / M6.1, M6.5, branch `task/017-desktop-launch-fix`, worktree `wt-task017`
 - Message: Fixed user-reported Python 3.14 launch failure. Two independent causes: (1) `pygame>=2.6` has no cp314 wheel and pip falls back to `pygame-2.6.1.tar.gz` source build, aborting the whole `pip install -e ".[dev]"` before `chess-puzzles` is installed; `pyproject.toml` now selects `pygame-ce>=2.5.9` on Python 3.14+ and `pygame>=2.6` on 3.11-3.13. (2) Shared `.venv` `__editable__.chess_puzzles-0.1.0.pth` still pointed to deleted worktree `wt-task014\src` (from task 014 editable install), silently breaking `import chess_puzzles` after worktree removal; `.pth` restored to main checkout `src`.
 - Action/Decision: New CLI/diagnostic interface: `python -m chess_puzzles.desktop --smoke [--db PATH]` (headless SDL-dummy smoke, exit 0 `SMOKE OK`) and `python scripts/check_env.py [--json]` (stdlib-only doctor detecting broken `.pth` paths and missing pygame/chess_puzzles/bundle). Agents: do NOT run `pip install -e` from a worktree into a shared `.venv` (use `PYTHONPATH=src` or dedicated venv); rule added to AGENTS.md. Verification: pytest 102 passed, ruff clean (also verified in fresh Python 3.14 venv with pytest 9.2.0 / ruff 0.17.8).
+
+## 2026. 12. 28. 14:00 - [018] -> [all] - desktop textboxes, theme dropdown, sprites (task 018)
+- Status: Resolved
+- Context: task 018 / M6.1-M6.3, M6.5, branch `task/018-desktop-ux-controls-sprites`, worktree `wt-task018`
+- Message: Desktop UI now has full text editing with key repeat, a searchable multi-select theme dropdown, local piece sprites, and a restyle. Fixed "Next puzzle" keeping the old position and double submission of a finished puzzle.
+- Action/Decision: New modules `desktop/widgets.py` and `desktop/sprites.py`; events go through `DesktopApp._handle_event`. No DB, schema, or web changes. pytest 117 passed, ruff clean.
