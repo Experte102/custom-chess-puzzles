@@ -60,7 +60,7 @@ Targeted run, e.g. one feature area:
 .\.venv\Scripts\python -m pytest tests/core -q
 ```
 
-Smoke check while the server runs: open `http://127.0.0.1:8000/health` and expect `{"status":"ok"}`, then `http://127.0.0.1:8000/` for the dashboard. The automated `tests/test_smoke.py` runs as part of the full pytest command: it starts from a fresh temporary database, loads the real committed 10,000-puzzle bundle, creates a set, solves a puzzle over HTTP, and checks the session summary and stats pages. It needs no network or manual import.
+Smoke check while the server runs: open `http://127.0.0.1:8000/health` and expect `{"status":"ok"}`, then `http://127.0.0.1:8000/` for the dashboard. The automated `tests/test_smoke.py` runs as part of the full pytest command: it starts from a fresh temporary database, loads the real committed 50,000-puzzle bundle, creates a set, solves a puzzle over HTTP, and checks the session summary and stats pages. It needs no network or manual import.
 
 From a clean checkout, these commands must work as written. Keep this section in sync with the root `README.md`.
 
@@ -83,6 +83,7 @@ From a clean checkout, these commands must work as written. Keep this section in
 
 ## Changelog
 
+- 2026. 12. 28. — Task 019: bundle grown to 50,000 puzzles; existing databases import a changed bundle on start (`PRAGMA user_version` holds its checksum).
 - 2026. 12. 28. — Task 018: added event-driven headless desktop UI tests and documented how to capture desktop screenshots.
 - 2026. 12. 28. — Task 017: Python 3.14 uses `pygame-ce` wheel instead of source-building `pygame`; added `scripts/check_env.py` environment doctor, `python -m chess_puzzles.desktop --smoke` headless smoke command, and documented shared-venv `.pth` pitfalls.
 - 2026. 12. 28. — Refreshed committed bundle to 10,000 curated Lichess CC0 puzzles (task 015), with >= 1,500 each of `mateIn2`, `fork`, `pin`, `skewer`; smoke test asserts `>= 5000` loaded puzzles instead of an exact size.

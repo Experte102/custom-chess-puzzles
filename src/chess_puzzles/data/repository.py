@@ -6,6 +6,7 @@ import json
 import logging
 import random
 import sqlite3
+import zlib
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -71,6 +72,12 @@ CREATE TABLE IF NOT EXISTS session_state (
     session_id INTEGER PRIMARY KEY,
     state TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS set_puzzles (
+    set_id INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    puzzle_id TEXT NOT NULL,
+    PRIMARY KEY (set_id, position)
+);
 """
 
 PUZZLE_COLUMNS = (
@@ -119,17 +126,20 @@ class Database:
         return self._connection
 
     def initialize(self) -> None:
-        """Create the schema and load the bundle once; repeated calls are safe."""
+        """Create the schema and add puzzles from a new bundle; repeated calls are safe.
+
+        ``PRAGMA user_version`` holds the checksum of the last imported bundle, so a
+        database created with an older bundle gains the new puzzles on next start.
+        """
         connection = self._require_connection()
         connection.executescript(SCHEMA)
-        existing = connection.execute("SELECT COUNT(*) FROM puzzles").fetchone()[0]
-        if existing:
-            logger.info(
-                "Puzzle bundle already loaded (%d puzzles); skipping", existing
-            )
+        source = bundle_path()
+        version = (zlib.crc32(source.read_bytes()) & 0x7FFFFFFF) or 1
+        if connection.execute("PRAGMA user_version").fetchone()[0] == version:
+            logger.info("Puzzle bundle already loaded; skipping")
             return
 
-        source = bundle_path()
+        existing = {row[0] for row in connection.execute("SELECT puzzle_id FROM puzzles")}
         logger.info("Loading puzzle bundle from %s", source)
         insert = """
             INSERT OR IGNORE INTO puzzles (
@@ -139,7 +149,11 @@ class Database:
         """
         loaded = 0
         with connection:
+            if existing:
+                self._pin_set_puzzles(connection)
             for puzzle in iter_bundle_puzzles(source):
+                if puzzle["puzzle_id"] in existing:
+                    continue
                 try:
                     validate_puzzle(puzzle)
                 except ValueError:
@@ -161,7 +175,34 @@ class Database:
                     ),
                 )
                 loaded += 1
+            connection.execute(f"PRAGMA user_version = {version}")
         logger.info("Loaded %d puzzles into %s", loaded, self.db_path)
+
+    def _pin_set_puzzles(self, connection: sqlite3.Connection) -> None:
+        """Freeze which puzzles existing sets contain before the pool grows.
+
+        Sets store filters and a seed, so sampling a larger pool would otherwise
+        swap out the puzzles a user is repeating.
+        """
+        for training_set in self.list_sets():
+            set_id = training_set["set_id"]
+            if self._pinned_puzzle_ids(set_id):
+                continue
+            connection.executemany(
+                "INSERT INTO set_puzzles (set_id, position, puzzle_id) VALUES (?, ?, ?)",
+                [
+                    (set_id, position, puzzle["puzzle_id"])
+                    for position, puzzle in enumerate(self.find_puzzles(training_set))
+                ],
+            )
+
+    def _pinned_puzzle_ids(self, set_id: int | None) -> list[str]:
+        if set_id is None:
+            return []
+        rows = self._require_connection().execute(
+            "SELECT puzzle_id FROM set_puzzles WHERE set_id = ? ORDER BY position", (set_id,)
+        )
+        return [row[0] for row in rows]
 
     def close(self) -> None:
         """Close the SQLite connection if it is open."""
@@ -186,30 +227,36 @@ class Database:
         }
 
     def find_puzzles(self, spec: dict) -> list[dict]:
-        """Filter puzzles by rating/themes and sample deterministically by seed."""
+        """Filter puzzles by rating/themes and sample deterministically by seed.
+
+        A saved set that predates a bundle upgrade returns its pinned puzzles.
+        """
         connection = self._require_connection()
+        pinned = self._pinned_puzzle_ids(spec.get("set_id"))
+        if pinned:
+            found = (self.get_puzzle(puzzle_id) for puzzle_id in pinned)
+            return [puzzle for puzzle in found if puzzle is not None]
         rating_min = spec.get("rating_min")
         rating_max = spec.get("rating_max")
         themes_any = set(spec.get("themes_any") or [])
 
-        matches: list[dict] = []
+        matches: list[sqlite3.Row] = []
         rows = connection.execute(
             "SELECT * FROM puzzles ORDER BY puzzle_id"
         )
         for row in rows:
-            puzzle = self._puzzle_from_row(row)
-            if rating_min is not None and puzzle["rating"] < rating_min:
+            if rating_min is not None and row["rating"] < rating_min:
                 continue
-            if rating_max is not None and puzzle["rating"] > rating_max:
+            if rating_max is not None and row["rating"] > rating_max:
                 continue
-            if themes_any and not themes_any.intersection(puzzle["themes"]):
+            if themes_any and not themes_any.intersection(_load_list(row["themes"])):
                 continue
-            matches.append(puzzle)
+            matches.append(row)
 
         count = max(0, int(spec.get("count", 0)))
         sample_size = min(count, len(matches))
         rng = random.Random(spec.get("seed"))
-        selected = rng.sample(matches, sample_size)
+        selected = [self._puzzle_from_row(row) for row in rng.sample(matches, sample_size)]
         logger.debug(
             "find_puzzles matched=%d selected=%d seed=%r",
             len(matches),
@@ -261,7 +308,13 @@ class Database:
                 """,
                 {**record, "themes_any": _dump(record["themes_any"])},
             )
-            record["set_id"] = cursor.lastrowid
+            if record["set_id"] is None:
+                record["set_id"] = cursor.lastrowid
+            else:
+                # Changed filters must take effect, so drop any pinned puzzles.
+                connection.execute(
+                    "DELETE FROM set_puzzles WHERE set_id = ?", (record["set_id"],)
+                )
         logger.debug("Saved set %s", record["set_id"])
         return record
 

@@ -19,10 +19,10 @@ MAJOR_THEMES = {
     "endgame",
 }
 MINIMUM_BANDS = {
-    "0-1199": 1000,
-    "1200-1599": 1500,
-    "1600-1999": 1500,
-    "2000+": 1000,
+    "0-1199": 10000,
+    "1200-1599": 15000,
+    "1600-1999": 15000,
+    "2000+": 10000,
 }
 DISCOVERY_ALIASES = {"discoveredAttack", "discoveredCheck"}
 
@@ -58,7 +58,7 @@ def test_committed_bundle_contains_unique_valid_puzzles() -> None:
         bands[_band(puzzle["rating"])] += 1
         themes.update(_canonical(puzzle["themes"]))
 
-    assert len(seen) >= 5000
+    assert len(seen) >= 50000
     for band, minimum in MINIMUM_BANDS.items():
         assert bands[band] >= minimum, f"{band} has only {bands[band]} puzzles"
     assert MAJOR_THEMES <= themes
@@ -70,12 +70,12 @@ def test_committed_bundle_covers_woodpecker_theme_goals() -> None:
         theme_counts.update(puzzle["themes"])
 
     for theme in ("mateIn2", "fork", "pin", "skewer"):
-        assert theme_counts[theme] >= 1000, (
-            f"{theme} has only {theme_counts[theme]} puzzles (need >= 1000)"
+        assert theme_counts[theme] >= 7500, (
+            f"{theme} has only {theme_counts[theme]} puzzles (need >= 7500)"
         )
     for theme, minimum in {
-        "mateIn3": 600,
-        "discoveredAttack": 600,
+        "mateIn3": 3000,
+        "discoveredAttack": 3000,
         "endgame": 1000,
         "middlegame": 1000,
     }.items():

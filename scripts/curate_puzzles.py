@@ -8,7 +8,7 @@ build time or runtime. No puzzles are generated.
 Algorithm (deterministic, seed 20261129):
   1. Stream-decompress the source CSV with zstandard and parse it with csv.
   2. Bucket rows by rating band: 0-1199, 1200-1599, 1600-1999, 2000+.
-     Target sizes are 2000/3000/3000/2000 (10,000 puzzles total).
+     Target sizes are 10000/15000/15000/10000 (50,000 puzzles total).
   3. Rank candidates by SHA-256 of ``<seed>:<PuzzleId>`` (independent of
      source row order and Python hash randomization) and keep bounded pools
      of the best-ranked valid rows: a general pool per band plus one pool per
@@ -17,10 +17,10 @@ Algorithm (deterministic, seed 20261129):
   4. Select without duplicates in three quota passes, then fill each band to
      its exact target from its general pool:
        a. Global priority theme minimums (unique puzzles carrying the literal
-          Lichess tag): ``mateIn2``, ``fork``, ``pin``, ``skewer`` >= 1500 each.
+          Lichess tag): ``mateIn2``, ``fork``, ``pin``, ``skewer`` >= 7500 each.
           Draws are balanced across bands proportionally to band targets.
-       b. Global secondary theme minimums: ``mateIn3`` >= 600 and
-          ``discoveredAttack`` >= 600 unique puzzles.
+       b. Global secondary theme minimums: ``mateIn3`` >= 3000 and
+          ``discoveredAttack`` >= 3000 unique puzzles.
        c. Per-band major-theme minimums (``THEME_SLOTS_PER_BAND_THEME`` each of
           fork, pin, skewer, discovery, mate, advantage, middlegame, endgame)
           so every major theme appears in every band. Lichess names discovery
@@ -64,20 +64,20 @@ LICENSE = "CC0 (Lichess open puzzle database)"
 SEED = 20261129
 
 BAND_TARGETS = {
-    "0-1199": 2000,
-    "1200-1599": 3000,
-    "1600-1999": 3000,
-    "2000+": 2000,
+    "0-1199": 10000,
+    "1200-1599": 15000,
+    "1600-1999": 15000,
+    "2000+": 10000,
 }
 PRIORITY_THEME_MINIMUMS = {
-    "mateIn2": 1500,
-    "fork": 1500,
-    "pin": 1500,
-    "skewer": 1500,
+    "mateIn2": 7500,
+    "fork": 7500,
+    "pin": 7500,
+    "skewer": 7500,
 }
 SECONDARY_THEME_MINIMUMS = {
-    "mateIn3": 600,
-    "discoveredAttack": 600,
+    "mateIn3": 3000,
+    "discoveredAttack": 3000,
 }
 MAJOR_THEMES = (
     "fork",
@@ -89,7 +89,7 @@ MAJOR_THEMES = (
     "middlegame",
     "endgame",
 )
-THEME_SLOTS_PER_BAND_THEME = 50
+THEME_SLOTS_PER_BAND_THEME = 250
 TRACKED_THEMES = tuple(
     dict.fromkeys(
         (
@@ -100,7 +100,7 @@ TRACKED_THEMES = tuple(
     )
 )
 THEME_POOL_SIZE = 6000
-GENERAL_POOL_EXTRA = 2000
+GENERAL_POOL_EXTRA = 5000
 THEME_ALIASES = {
     "discovery": ("discoveredAttack", "discoveredCheck"),
 }
@@ -148,11 +148,10 @@ def _consider(
     """Keep a bounded pool of the lowest-ranked (best hash) valid rows.
 
     Heaps are min-heaps keyed by ``-rank``, so ``heap[0]`` holds the largest
-    rank (worst kept candidate). Returned/sorted items are read back ordered
-    by ``-rank`` ascending, i.e. best rank first.
+    rank (worst kept candidate). ``_Selector`` reads items back best rank first.
     """
     key = -rank
-    if len(heap) >= capacity and key >= heap[0][0]:
+    if len(heap) >= capacity and key <= heap[0][0]:
         return
     if puzzle_id not in validity:
         try:
@@ -238,7 +237,7 @@ class _Selector:
     def __init__(self, pools: dict[str, dict[str, list[PoolItem]]]) -> None:
         self.sorted_pools: dict[str, dict[str, list[PoolItem]]] = {
             band: {
-                key: sorted(items, key=lambda item: (item[0], item[1]))
+                key: sorted(items, key=lambda item: (-item[0], item[1]))
                 for key, items in band_pools.items()
             }
             for band, band_pools in pools.items()

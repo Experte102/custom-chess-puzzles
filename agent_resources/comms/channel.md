@@ -171,3 +171,9 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: task 018 / M6.1-M6.3, M6.5, branch `task/018-desktop-ux-controls-sprites`, worktree `wt-task018`
 - Message: Desktop UI now has full text editing with key repeat, a searchable multi-select theme dropdown, local piece sprites, and a restyle. Fixed "Next puzzle" keeping the old position and double submission of a finished puzzle.
 - Action/Decision: New modules `desktop/widgets.py` and `desktop/sprites.py`; events go through `DesktopApp._handle_event`. No DB, schema, or web changes. pytest 117 passed, ruff clean.
+
+## 2026. 12. 28. 14:19 - [019] -> [all] - 50,000-puzzle bundle and database upgrade (task 019)
+- Status: Resolved
+- Context: task 019 / M6.3, M6.5, branch `task/019-larger-bundle`, worktree `wt-task019`
+- Message: Bundle rebuilt to 50,000 puzzles after fixing hash sampling in `curate_puzzles.py`. `Database.initialize()` now adds puzzles from a changed bundle to existing databases.
+- Action/Decision: New `set_puzzles` table pins the puzzles of sets that existed before an upgrade; `PRAGMA user_version` is reserved for the bundle checksum.
