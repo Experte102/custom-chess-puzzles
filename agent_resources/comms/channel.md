@@ -189,3 +189,9 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: task 021 / M6.3, branch `task/021-confirm-restart`, worktree `wt-task021`
 - Message: Restarting a collection with attempts now asks first.
 - Action/Decision: Desktop only; `DesktopApp.pending_confirm` drives the shared dialog. pytest 123 passed.
+
+## 2026. 12. 28. 19:09 - [022] -> [all] - engine analysis (task 022)
+- Status: Resolved
+- Context: task 022 / M6.6, branch `task/022-engine-analysis`, worktree `wt-task022`
+- Message: Added an analysis screen with a background UCI engine (`desktop/engine.py`, `desktop/analysis.py`).
+- Action/Decision: `Button` moved to `desktop/widgets.py`. Board input now goes through `DesktopApp._board_ui()` so solving and analysis share it. No DB changes. pytest 132 passed.

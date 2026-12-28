@@ -18,8 +18,11 @@ import chess
 from chess_puzzles.core import mastery, validation
 from chess_puzzles.core import stats as stats_core
 from chess_puzzles.data.repository import Database
+from chess_puzzles.desktop.analysis import AnalysisState, AnalysisView
+from chess_puzzles.desktop.engine import EngineAnalyzer
 from chess_puzzles.desktop.sprites import PieceSprites
 from chess_puzzles.desktop.widgets import (
+    Button,
     TextEditor,
     ThemeDropdown,
     build_theme_options,
@@ -295,16 +298,6 @@ def reset_set_progress(db: Database, set_id: int) -> None:
     logger.info("Reset progress for set %s", set_id)
 
 @dataclass
-class Button:
-    label: str
-    rect: tuple[int, int, int, int]
-    action: str
-    enabled: bool = True
-    primary: bool = False
-    danger: bool = False
-
-
-@dataclass
 class SolveState:
     set_id: int
     session_id: int
@@ -323,7 +316,7 @@ class SolveState:
     awaiting_next: bool = False
 
 
-class DesktopApp:
+class DesktopApp(AnalysisView):
     """Stateful pygame UI over the existing puzzle core/data layers."""
 
     def __init__(self, db_path: Path | None = None) -> None:
@@ -362,6 +355,9 @@ class DesktopApp:
         self._active_buttons: list[Button] = []
         self.pending_confirm: tuple[str, dict[str, Any]] | None = None  # (action, set)
         self.solve: SolveState | None = None
+        self.analysis: AnalysisState | None = None
+        self.engine: EngineAnalyzer | None = None
+        self._eval_share = 0.5
         self.summary: dict[str, Any] | None = None
         self.stats_snapshot: dict[str, Any] | None = None
         self.stats_sessions: list[dict[str, Any]] = []
@@ -386,6 +382,9 @@ class DesktopApp:
         self.refresh_sets()
 
     def close(self) -> None:
+        if self.engine:
+            self.engine.close()
+            self.engine = None
         self.db.close()
 
     def refresh_sets(self) -> None:
@@ -568,7 +567,31 @@ class DesktopApp:
         self.history_record = history
 
     # ---------------------- move handling ----------------------
+    def _session_complete(self) -> bool:
+        return self.solve is not None and mastery.is_complete(self.solve.state)
+
+    def _board_ui(self) -> SolveState | AnalysisState | None:
+        """Return the state that board input applies to, or None if it is locked."""
+        if self.screen_name == "analysis":
+            return self.analysis
+        if self.screen_name == "solve" and self.solve and self.solve.puzzle and not self.solve.awaiting_next:
+            return self.solve
+        return None
+
+    def _orientation(self) -> chess.Color:
+        if self.screen_name == "analysis":
+            return self.analysis.orientation
+        return board_orientation_for_puzzle(self.solve.puzzle)
+
+    def _commit_move(self, move: chess.Move) -> None:
+        if self.screen_name == "analysis":
+            self._analysis_play(move)
+        else:
+            self.play_move(move)
+
     def current_board(self) -> chess.Board | None:
+        if self.screen_name == "analysis":
+            return self.analysis.board()
         if self.solve is None or not self.solve.state.get("board_fen"):
             return None
         return chess.Board(self.solve.state["board_fen"])
@@ -1229,24 +1252,32 @@ class DesktopApp:
         return (40, 110, 640, 640)
 
     def _draw_board(self) -> None:
-        import pygame
-
         if self.solve is None or not self.solve.state.get("board_fen") or self.solve.puzzle is None:
             self._draw_panel(self._board_rect())
             self._draw_text("No active puzzle.", (70, 140), color=self._color("muted"))
             return
-        board = chess.Board(self.solve.state["board_fen"])
-        orientation = board_orientation_for_puzzle(self.solve.puzzle)
+        last_uci = self.solve.state.get("last_move_uci")
+        last_move = chess.Move.from_uci(last_uci) if last_uci else None
+        self._render_board(
+            chess.Board(self.solve.state["board_fen"]), self._orientation(), last_move, self.solve
+        )
+
+    def _square_center(self, square: int, orientation: chess.Color) -> tuple[int, int]:
+        x, y, w, h = square_to_rect(square, self._board_rect(), orientation)
+        return (x + w // 2, y + h // 2)
+
+    def _render_board(
+        self,
+        board: chess.Board,
+        orientation: chess.Color,
+        last_move: chess.Move | None,
+        ui: SolveState | AnalysisState,
+    ) -> None:
+        import pygame
+
         left, top, size, _ = self._board_rect()
         sq = size // 8
-        last_uci = self.solve.state.get("last_move_uci")
-        last_move = None
-        if last_uci:
-            try:
-                last_move = chess.Move.from_uci(last_uci)
-            except ValueError:
-                last_move = None
-        selected = self.solve.selected_square
+        selected = ui.selected_square
         check_square = board.king(board.turn) if board.is_check() else None
 
         def tint(rect, rgba) -> None:
@@ -1274,9 +1305,9 @@ class DesktopApp:
                 name = chess.FILE_NAMES[chess.square_file(square)]
                 self._draw_text(name, (rect.right - 13, rect.bottom - 21), self.font_tiny, label_color)
 
-        dragging = self.solve.drag_from is not None and self.solve.drag_pos is not None
+        dragging = ui.drag_from is not None and ui.drag_pos is not None
         for square, piece in board.piece_map().items():
-            if not (dragging and square == self.solve.drag_from):
+            if not (dragging and square == ui.drag_from):
                 self._draw_piece(piece, pygame.Rect(square_to_rect(square, self._board_rect(), orientation)))
 
         for target in {m.to_square for m in legal_moves_for_square(board, selected)}:
@@ -1289,10 +1320,10 @@ class DesktopApp:
             self.screen.blit(marker, rect.topleft)
 
         if dragging:
-            piece = board.piece_at(self.solve.drag_from)
+            piece = board.piece_at(ui.drag_from)
             if piece:
                 rect = pygame.Rect(0, 0, sq, sq)
-                rect.center = self.solve.drag_pos
+                rect.center = ui.drag_pos
                 self._draw_piece(piece, rect)
 
         pygame.draw.rect(self.screen, self._color("border"), (left - 2, top - 2, size + 4, size + 4), 2)
@@ -1393,6 +1424,8 @@ class DesktopApp:
         if self.solve.awaiting_next or complete:
             label = "Summary" if complete else "Next puzzle"
             buttons.append(Button(label, (px + 342, 690, 150, 44), "next", primary=True))
+        if self.solve.awaiting_next:
+            buttons.append(Button("Analyze", (px + 342, 636, 150, 44), "analyze"))
         for button in buttons:
             self._draw_button(button)
         self._draw_message()
@@ -1563,6 +1596,7 @@ class DesktopApp:
             "solve": self._draw_solve,
             "summary": self._draw_summary,
             "stats": self._draw_stats,
+            "analysis": self._draw_analysis,
         }
         self._active_buttons = screens[self.screen_name]()
         if self.pending_confirm:
@@ -1645,12 +1679,13 @@ class DesktopApp:
                 return
 
         # promotion overlay
-        if self.screen_name == "solve" and self.solve and self.solve.pending_promotion:
-            frm, to = self.solve.pending_promotion
-            self.solve.pending_promotion = None  # clicking outside cancels
+        ui = self._board_ui()
+        if ui and ui.pending_promotion:
+            frm, to = ui.pending_promotion
+            ui.pending_promotion = None  # clicking outside cancels
             for piece, rect in self._promotion_rects().items():
                 if pygame.Rect(rect).collidepoint(pos):
-                    self.play_move(chess.Move(frm, to, promotion=piece))
+                    self._commit_move(chess.Move(frm, to, promotion=piece))
                     break
             return
 
@@ -1662,19 +1697,31 @@ class DesktopApp:
             self._focus(None)
 
         # board click
-        if self.screen_name == "solve" and self.solve and self.solve.puzzle and not self.solve.awaiting_next:
+        if ui:
             board = self.current_board()
-            orientation = board_orientation_for_puzzle(self.solve.puzzle)
-            square = square_from_mouse(pos, self._board_rect(), orientation)
+            square = square_from_mouse(pos, self._board_rect(), self._orientation())
             if board is None or square is None:
                 return
             piece = board.piece_at(square)
             if piece and piece.color == board.turn:
-                self.solve.drag_from = square
-                self.solve.selected_square = square
-                self.solve.drag_pos = pos
-                return
-            self.try_select_or_move(square)
+                ui.drag_from = square
+                ui.selected_square = square
+                ui.drag_pos = pos
+            elif self.screen_name == "analysis":
+                self._move_selected_to(ui, board, square)
+            else:
+                self.try_select_or_move(square)
+
+    def _move_selected_to(self, ui: SolveState | AnalysisState, board: chess.Board, target: int) -> bool:
+        """Play the selected piece to ``target`` if legal, asking for a promotion piece."""
+        candidates = [m for m in legal_moves_for_square(board, ui.selected_square) if m.to_square == target]
+        if not candidates:
+            return False
+        if candidates[0].promotion is not None:
+            ui.pending_promotion = (ui.selected_square, target)
+        else:
+            self._commit_move(candidates[0])
+        return True
 
     def _handle_mouse_motion(self, pos):
         if self.screen_name == "new":
@@ -1686,34 +1733,26 @@ class DesktopApp:
                 row = self._dropdown_row_at(pos)
                 if row is not None:
                     self.theme_dropdown.highlight = row
-        if self.screen_name == "solve" and self.solve and self.solve.drag_from is not None:
-            self.solve.drag_pos = pos
+        ui = self._board_ui()
+        if ui and ui.drag_from is not None:
+            ui.drag_pos = pos
 
     def _handle_mouse_up(self, pos):
         self._text_drag = None
         self._dropdown_drag = False
-        if self.screen_name != "solve" or self.solve is None or self.solve.drag_from is None:
+        ui = self._board_ui()
+        if ui is None or ui.drag_from is None:
             return
+        origin = ui.drag_from
+        ui.drag_from = None
+        ui.drag_pos = None
         board = self.current_board()
-        puzzle = self.solve.puzzle
-        origin = self.solve.drag_from
-        self.solve.drag_from = None
-        self.solve.drag_pos = None
-        if not board or not puzzle:
-            return
-        target = square_from_mouse(pos, self._board_rect(), board_orientation_for_puzzle(puzzle))
-        if target is None or target == origin:
+        target = square_from_mouse(pos, self._board_rect(), self._orientation())
+        if board is None or target is None or target == origin:
             # treat as click selection
             return
-        candidates = [m for m in legal_moves_for_square(board, origin) if m.to_square == target]
-        if not candidates:
-            self.solve.selected_square = origin
-            return
-        if any(m.promotion is not None for m in candidates):
-            self.solve.pending_promotion = (origin, target)
-            self.solve.selected_square = origin
-            return
-        self.play_move(candidates[0])
+        ui.selected_square = origin
+        self._move_selected_to(ui, board, target)
 
     def _handle_text(self, text: str) -> None:
         editor = self.editors.get(self.form_focus or "")
@@ -1733,6 +1772,9 @@ class DesktopApp:
             return
         if self.screen_name == "new":
             self._handle_form_key(event)
+            return
+        if self.screen_name == "analysis":
+            self._handle_analysis_key(event.key)
             return
         if event.key == pygame.K_ESCAPE:
             if self.screen_name == "solve" and self.solve and self.solve.pending_promotion:
@@ -1847,7 +1889,18 @@ class DesktopApp:
         elif name == "theme_clear":
             self.theme_dropdown.clear()
             self._sync_form()
+        elif name == "analyze":
+            self._open_analysis()
+        elif name == "analysis_back":
+            self._leave_analysis()
+        elif name == "line":
+            self.analysis.load_line(arg)
+            self._analyse_current()
+        elif name == "move":
+            self._analysis_go(int(arg))
         elif name == "next":
+            if self.screen_name == "analysis":
+                self._leave_analysis()
             self.advance_after_attempt()
         elif name == "select":
             self.selected_set_id = int(arg)

@@ -12,6 +12,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 pygame = pytest.importorskip("pygame")
 
 from chess_puzzles.core import validation
+from chess_puzzles.desktop.analysis import AnalysisState
 from chess_puzzles.desktop.app import (
     DROPDOWN_FIELD,
     DROPDOWN_ROW_H,
@@ -39,7 +40,8 @@ def seeded_db(tmp_path_factory):
 
 
 @pytest.fixture
-def app(tmp_path, seeded_db):
+def app(tmp_path, seeded_db, monkeypatch):
+    monkeypatch.setenv("CHESS_PUZZLES_ENGINE", str(tmp_path / "no-engine"))
     app = DesktopApp(shutil.copy(seeded_db, tmp_path / "ui.db"))
     app.init_db()
     app._init_pygame()
@@ -278,3 +280,67 @@ def test_restart_asks_only_when_there_is_progress_to_lose(app):
     click_button(app, "confirm")
     assert app.db.get_attempts(set_id) == []
     assert app.screen_name == "solve"
+
+
+def open_analysis(app):
+    start_set(app)
+    app.play_move(wrong_move(app))
+    app._draw()
+    click_button(app, "analyze")
+    assert app.screen_name == "analysis"
+
+
+def test_analysis_only_offered_after_attempt(app):
+    start_set(app)
+    assert not any(b.action == "analyze" for b in app._active_buttons)
+    app._handle_action("analyze")
+    assert app.screen_name == "solve"
+
+
+def test_analysis_steps_through_solution_and_played_moves(app):
+    open_analysis(app)
+    puzzle = app.solve.puzzle
+    assert app.current_board().fen() == validation.player_start_fen(puzzle)
+    key(app, pygame.K_END)
+    assert app.analysis.index == len(puzzle["moves_uci"])
+    key(app, pygame.K_HOME)
+    assert app.current_board().fen() == chess.Board(puzzle["fen"]).fen()
+    click_button(app, "move:1")
+    click_button(app, "line:played")
+    key(app, pygame.K_RIGHT)
+    assert app.analysis.last_move.uci() == app.solve.state["attempts"][-1]["moves_played"][0]
+
+
+def test_analysis_moves_for_both_sides_leave_training_untouched(app):
+    open_analysis(app)
+    attempts = app.db.get_attempts()
+    progress = app.db.get_progress(app.solve.set_id)
+    for _ in range(2):
+        board = app.current_board()
+        move = next(m for m in board.legal_moves if m.promotion is None)
+        for square in (move.from_square, move.to_square):
+            click(app, app._square_center(square, app.analysis.orientation))
+        assert app.analysis.last_move == move
+    assert app.analysis.index == 3
+    assert app.db.get_attempts() == attempts
+    assert app.db.get_progress(app.solve.set_id) == progress
+
+    first = app.solve.puzzle["puzzle_id"]
+    key(app, pygame.K_ESCAPE)
+    assert app.screen_name == "solve"
+    assert app.solve.awaiting_next
+    click_button(app, "analyze")
+    key(app, pygame.K_RETURN)
+    assert app.screen_name == "solve"
+    assert app.solve.puzzle["puzzle_id"] != first
+
+
+def test_analysis_promotion_choice(app):
+    open_analysis(app)
+    app.analysis = AnalysisState("7k/P7/8/8/8/8/8/K7 w - - 0 1", {"solution": []}, chess.WHITE)
+    app._draw()
+    for square in (chess.A7, chess.A8):
+        click(app, app._square_center(square, chess.WHITE))
+    assert app.analysis.pending_promotion == (chess.A7, chess.A8)
+    click(app, pygame.Rect(app._promotion_rects()[chess.KNIGHT]).center)
+    assert app.analysis.last_move == chess.Move.from_uci("a7a8n")

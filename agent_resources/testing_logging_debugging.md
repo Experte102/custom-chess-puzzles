@@ -44,6 +44,8 @@ Prints `SMOKE OK: ...` and exits 0 on success; logs full traceback and prints `S
 
 Desktop UI tests (`tests/desktop/test_desktop_ui.py`) run headless: they send real pygame events through `DesktopApp._handle_event` and call `_draw` between them. To inspect a screen visually, set `SDL_VIDEODRIVER=dummy`, call `app._draw()`, then `pygame.image.save(app.screen, "out.png")`.
 
+Engine tests use `tests/fixtures/stub_engine.py`, so Stockfish is not needed. UI tests set `CHESS_PUZZLES_ENGINE` to a missing file to keep an installed engine from starting.
+
 ### Known pitfalls (diagnosed 2026-12-28)
 
 - **Python 3.14 + `pygame>=2.6` source build failure**: pygame 2.6.1 publishes no `cp314` wheels, so pip falls back to `pygame-2.6.1.tar.gz` (and tries to download SDL2 dev archives during build), failing with `ModuleNotFoundError: No module named 'setuptools._distutils.msvccompiler'`. Because pip installs dependencies before the project itself, an aborted dependency build leaves `chess-puzzles` uninstalled (`No module named 'chess_puzzles'`). Fix: `pyproject.toml` uses markers — `pygame-ce>=2.5.9; python_version >= '3.14'` (prebuilt `cp314` wheel providing the `pygame` module) and `pygame>=2.6; python_version < '3.14'`. To verify wheel resolution without building: `python -m pip install --dry-run --ignore-installed --no-deps -v pygame-ce` and check for a `.whl` (not `.tar.gz`).
@@ -83,6 +85,7 @@ From a clean checkout, these commands must work as written. Keep this section in
 
 ## Changelog
 
+- 2026. 12. 28. — Task 022: added a stub UCI engine for analysis tests.
 - 2026. 12. 28. — Task 019: bundle grown to 50,000 puzzles; existing databases import a changed bundle on start (`PRAGMA user_version` holds its checksum).
 - 2026. 12. 28. — Task 018: added event-driven headless desktop UI tests and documented how to capture desktop screenshots.
 - 2026. 12. 28. — Task 017: Python 3.14 uses `pygame-ce` wheel instead of source-building `pygame`; added `scripts/check_env.py` environment doctor, `python -m chess_puzzles.desktop --smoke` headless smoke command, and documented shared-venv `.pth` pitfalls.
