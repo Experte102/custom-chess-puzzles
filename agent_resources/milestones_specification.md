@@ -20,7 +20,7 @@ Version 3 (2026. 11. 29). This file is the entry point for milestone scope; the 
 | M3 | Local web application | Done | [M3_web_application.md](milestones/M3_web_application.md) |
 | M4 | Verification and documentation | Done | [M4_verification_and_docs.md](milestones/M4_verification_and_docs.md) |
 | M5 | Usability and interaction | Done | [M5_usability_and_interaction.md](milestones/M5_usability_and_interaction.md) |
-| M6 | Desktop app pivot | In progress | [M6_desktop_app.md](milestones/M6_desktop_app.md) |
+| M6 | Desktop app pivot | Done | [M6_desktop_app.md](milestones/M6_desktop_app.md) |
 
 ## Cross-cutting priority: testing, logging, debugging
 

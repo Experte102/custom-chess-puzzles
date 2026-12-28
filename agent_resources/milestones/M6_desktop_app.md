@@ -1,6 +1,6 @@
 ﻿# M6 — Desktop app pivot
 
-- Status: In progress
+- Status: Done
 - Goal: Deliver a local Python desktop (pygame) puzzle trainer that reuses the existing core/data layers and supports Woodpecker-style collection solving.
 
 This is a living guideline, not a contract. Requirements may change; update this file and its changelog first when scope changes.

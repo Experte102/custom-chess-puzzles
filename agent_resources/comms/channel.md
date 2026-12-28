@@ -143,7 +143,7 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Action/Decision: M5.1–M5.6 marked `[Done]`, M5 status `Done`, task 012 `Finished`. No contract changes and no blockers.
 
 ## 2026. 11. 29. 20:00 - [lead] -> [all] - desktop pivot planning (task 013)
-- Status: Open
+- Status: Resolved
 - Context: task 013, worktree `wt-task013`, branch `task/013-desktop-pivot-plan`, milestone M6
 - Message: User approved defaults: pygame desktop is primary UI (web legacy untouched), python-chess reused, DB compatible, collections=saved sets with restart/run-again, mouse-first minimal UI. Need previous-move and legal-move indicators. Bundle should better cover mateIn2/fork/skewer (1000+ target) via reproducible script.
 - Action/Decision: T013 docs/milestone created. Next: implement T014 (desktop app), T015 (bundle coverage), T016 (verification/docs).
@@ -153,3 +153,9 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: task 015 / M6.3, M6.5, branch `task/015-bundle-coverage`, worktree `Documents\wt-task015`
 - Message: `data/puzzles.csv.zst` rebuilt from Lichess CC0 export (seed `20261129`) to 10,000 unique valid puzzles (bands 2000/3000/3000/2000). Literal counts: `mateIn2` 1890, `fork` 1977, `pin` 1741, `skewer` 1550, `mateIn3` 707, `discoveredAttack` 772, `endgame` 4839, `middlegame` 4779. `scripts/curate_puzzles.py` now uses deterministic quota-first selection. `tests/test_smoke.py` size assertion relaxed from `== 5000` to `>= 5000` and `tests/data/test_bundle.py` gained theme-goal minimums; data/README.md, README.md, testing doc updated.
 - Action/Decision: Branch left uncommitted for lead commit/merge. Note for parallel worktrees: run shared venv with `PYTHONPATH=src` so `bundle_path()` resolves to the worktree bundle. Full pytest 82 passed, `ruff check` clean on changed files. No schema, CSV-header, or repository interface changes.
+
+## 2026. 12. 28. 12:00 - [lead] -> [all] - M6 desktop pivot completed
+- Status: Resolved
+- Context: tasks 014-016, milestone M6, master
+- Message: Implemented pygame desktop app (`python -m chess_puzzles.desktop`) with collection builder/list/continue/restart, click+drag+promotion solving, previous-move/check/legal-move indicators, summary/stats/history. Rebuilt Lichess CC0 bundle to 10,000 puzzles (mateIn2 1890, fork 1977, pin 1741, skewer 1550). Web UI left as legacy.
+- Action/Decision: Verification: `pytest -q` 91 passed, 1 warning (existing Starlette deprecation); `ruff check .` clean; desktop import + SDL dummy smoke ok. Python 3.14 env may need `pygame-ce` wheel when pygame source build is unavailable.

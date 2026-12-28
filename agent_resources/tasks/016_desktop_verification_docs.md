@@ -1,7 +1,7 @@
 ﻿# Desktop verification and docs
 
 - Created at: 2026. 11. 29.
-- Status: Backlog
+- Status: Finished
 - Updated at: 2026. 11. 29.
 
 ## Short description
@@ -23,6 +23,9 @@ After implementation tasks, run full pytest/ruff and a desktop smoke run, update
 ## Logs
 
 - 2026. 11. 29. [Comment] Task created from M6 planning.
+- 2026. 12. 28. [Status, Backlog -> In progress] Verified merged desktop pivot on master.
+- 2026. 12. 28. [Comment] `pytest -q` 91 passed, 1 warning (existing Starlette deprecation). `ruff check .` clean. Desktop import + SDL dummy draw smoke passed.
+- 2026. 12. 28. [Status, In progress -> Finished] README/testing docs updated; M6 marked done.
 
 ## Comments
 
