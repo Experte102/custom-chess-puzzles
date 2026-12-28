@@ -1,4 +1,4 @@
-﻿"""Simple pygame desktop trainer using existing core/data layers."""
+"""Simple pygame desktop trainer using existing core/data layers."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import logging
 import random
 import re
 import sys
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,36 +17,45 @@ import chess
 from chess_puzzles.core import mastery, validation
 from chess_puzzles.core import stats as stats_core
 from chess_puzzles.data.repository import Database
+from chess_puzzles.desktop.sprites import PieceSprites
+from chess_puzzles.desktop.widgets import (
+    TextEditor,
+    ThemeDropdown,
+    build_theme_options,
+    count_matching_puzzles,
+    cursor_index_for_x,
+    fit_text,
+    format_duration_ms,
+    theme_label,
+)
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_DB_PATH = Path.home() / ".chess_puzzles" / "puzzles.db"
 ALL_PUZZLES_COUNT = 10**6
-THEME_SUGGESTIONS = [
-    "mateIn1",
-    "mateIn2",
-    "mateIn3",
-    "fork",
-    "pin",
-    "skewer",
-    "discoveredAttack",
-    "hangingPiece",
-    "sacrifice",
-    "endgame",
-]
-PIECE_LETTERS = {
-    (chess.PAWN, True): "P",
-    (chess.KNIGHT, True): "N",
-    (chess.BISHOP, True): "B",
-    (chess.ROOK, True): "R",
-    (chess.QUEEN, True): "Q",
-    (chess.KING, True): "K",
-    (chess.PAWN, False): "p",
-    (chess.KNIGHT, False): "n",
-    (chess.BISHOP, False): "b",
-    (chess.ROOK, False): "r",
-    (chess.QUEEN, False): "q",
-    (chess.KING, False): "k",
+FORM_FIELDS = ("name", "count", "mastery_target", "rating_min", "rating_max", "seed")
+KEY_REPEAT_MS = (380, 32)  # delay before repeating, then interval
+TEXT_PAD = 12
+DROPDOWN_FIELD = (676, 158, 540, 42)
+DROPDOWN_ROWS = 12
+DROPDOWN_ROW_H = 34
+COLORS = {
+    "bg": (24, 27, 33),
+    "panel": (34, 39, 47),
+    "panel2": (45, 51, 61),
+    "field": (20, 23, 28),
+    "hover": (60, 69, 83),
+    "border": (66, 75, 89),
+    "text": (236, 240, 245),
+    "muted": (160, 170, 184),
+    "accent": (47, 111, 196),
+    "accent_hover": (62, 130, 220),
+    "selection": (42, 88, 148),
+    "ok": (96, 200, 130),
+    "err": (240, 120, 120),
+    "warn": (240, 200, 90),
+    "light": (240, 217, 181),
+    "dark": (181, 136, 99),
 }
 
 
@@ -274,15 +284,7 @@ class Button:
     rect: tuple[int, int, int, int]
     action: str
     enabled: bool = True
-
-
-@dataclass
-class TextInput:
-    name: str
-    label: str
-    rect: tuple[int, int, int, int]
-    value: str = ""
-    placeholder: str = ""
+    primary: bool = False
 
 
 @dataclass
@@ -319,13 +321,28 @@ class DesktopApp:
         self.font = None
         self.font_small = None
         self.font_big = None
-        self.font_piece = None
+        self.font_mid = None
+        self.font_tiny = None
+        self.sprites = PieceSprites()
         self.message = ""
         self.message_kind = "info"
         self.sets: list[dict[str, Any]] = []
         self.selected_set_id: int | None = None
         self.new_form = self._default_form()
         self.form_focus: str | None = "name"
+        self.editors = {
+            name: TextEditor(numeric=name != "name", max_length=80 if name == "name" else 9)
+            for name in FORM_FIELDS
+        }
+        self.editors["theme_search"] = TextEditor(max_length=40)
+        self.theme_dropdown = ThemeDropdown()
+        self._puzzle_index: list[tuple[int, frozenset[str]]] = []
+        self._match_cache: tuple[Any, int] | None = None
+        self._text_rects: dict[str, tuple[int, int, int, int]] = {}
+        self._text_drag: str | None = None
+        self._dropdown_drag = False
+        self._caret_reset = 0
+        self._active_buttons: list[Button] = []
         self.solve: SolveState | None = None
         self.summary: dict[str, Any] | None = None
         self.stats_snapshot: dict[str, Any] | None = None
@@ -509,7 +526,10 @@ class DesktopApp:
         sessions = self.db.list_sessions()
         self.stats_snapshot = stats_core.build_stats(puzzle_map, self.db.get_attempts(), sessions, utc_now())
         self.stats_sessions = list(reversed(sessions))[:10]
-        self.history_ids = sorted(puzzle_map.keys())
+        # Practised puzzles only, most recent first.
+        self.history_ids = list(
+            dict.fromkeys(a["puzzle_id"] for a in reversed(self.db.get_attempts()))
+        )
         if self.history_ids:
             self.load_history(self.history_ids[0])
         else:
@@ -571,7 +591,7 @@ class DesktopApp:
         self.play_move(candidates[0])
 
     def play_move(self, move: chess.Move) -> None:
-        if self.solve is None or self.solve.puzzle is None:
+        if self.solve is None or self.solve.puzzle is None or self.solve.awaiting_next:
             return
         state = self.solve.state
         puzzle = self.solve.puzzle
@@ -619,6 +639,7 @@ class DesktopApp:
         self.db.save_session_state(self.solve.session_id, next_state)
 
         # Keep showing the attempted puzzle until the user advances.
+        board.push(move)
         attempted_fen = board.fen()
         last_uci = move.uci()
         self.solve.state = next_state
@@ -632,17 +653,18 @@ class DesktopApp:
         self.solve.show_solution = not solved
         reveal_from = max(0, len(player_moves) - 1) if not solved else 0
         self.solve.solution_reveal_from = reveal_from
-        self.solve.move_entries = move_list_entries(puzzle, player_moves)
+        # The opponent never answers a failed move.
+        replies = len(player_moves) - (0 if solved else 1)
+        self.solve.move_entries = move_list_entries(puzzle, player_moves, replies_after=replies)
         if solved:
             self.solve.feedback_kind = "success"
             self.solve.feedback_title = "Solved"
-            self.solve.feedback_detail = "Correct. Press Next/Continue."
+            self.solve.feedback_detail = "Correct. Press Enter or Next puzzle to go on."
         else:
-            remaining = validation.solution_player_moves(puzzle)[reveal_from:]
             self.solve.feedback_kind = "error"
             self.solve.feedback_title = "Not quite"
             reason = str(result["reason"]).replace("_", " ")
-            self.solve.feedback_detail = f"{reason}. Remaining: {' '.join(remaining) if remaining else '(none)'}"
+            self.solve.feedback_detail = f"{reason.capitalize()}. The solution is shown below."
         if mastery.is_complete(next_state):
             self.solve.feedback_detail += " Session complete."
         self.refresh_sets()
@@ -654,7 +676,8 @@ class DesktopApp:
             self.show_summary()
             self.refresh_sets()
             return
-        # move to next active puzzle display
+        # The attempted position was kept only for review; reset to the next puzzle's start.
+        self.solve.state["board_fen"] = None
         puzzle = self._prepare_state(self.solve.state)
         self.solve.puzzle = puzzle
         self.solve.move_entries = move_list_entries(puzzle, []) if puzzle else []
@@ -678,17 +701,13 @@ class DesktopApp:
         pygame.display.set_caption("Chess Puzzles - Woodpecker Trainer")
         self.screen = pygame.display.set_mode((self.width, self.height))
         self.clock = pygame.time.Clock()
-        self.font = pygame.font.SysFont("segoeui", 22) or pygame.font.Font(None, 22)
-        self.font_small = pygame.font.SysFont("segoeui", 18) or pygame.font.Font(None, 18)
-        self.font_big = pygame.font.SysFont("segoeui", 34, bold=True) or pygame.font.Font(None, 34)
-        # piece font: try common symbol-capable fonts, fallback
-        for name in ["segoeuisymbol", "dejavusans", "arialunicodeMS", "segoeui"]:
-            f = pygame.font.SysFont(name, 54)
-            if f is not None:
-                self.font_piece = f
-                break
-        if self.font_piece is None:
-            self.font_piece = pygame.font.Font(None, 54)
+        self.font = ui_font(22)
+        self.font_small = ui_font(18)
+        self.font_tiny = ui_font(15)
+        self.font_mid = ui_font(28, bold=True)
+        self.font_big = ui_font(34, bold=True)
+        # Without this SDL reports a held key only once.
+        pygame.key.set_repeat(*KEY_REPEAT_MS)
 
     def run(self) -> int:
         self.init_db()
@@ -705,22 +724,7 @@ class DesktopApp:
         while self.running:
             self.clock.tick(60)
             for event in pygame.event.get():
-                if event.type == pygame.QUIT:
-                    self.running = False
-                elif event.type == pygame.KEYDOWN:
-                    self._handle_key(event)
-                elif event.type == pygame.MOUSEBUTTONDOWN:
-                    if event.button == 1:
-                        self._handle_click(event.pos)
-                    elif event.button == 4:
-                        self.scroll_y = max(0, self.scroll_y - 30)
-                    elif event.button == 5:
-                        self.scroll_y += 30
-                elif event.type == pygame.MOUSEBUTTONUP:
-                    if event.button == 1:
-                        self._handle_mouse_up(event.pos)
-                elif event.type == pygame.MOUSEMOTION:
-                    self._handle_mouse_motion(event.pos)
+                self._handle_event(event)
             self._draw()
             pygame.display.flip()
         pygame.quit()
@@ -729,29 +733,14 @@ class DesktopApp:
 
     # ---------------------- draw helpers ----------------------
     def _color(self, name: str):
-        colors = {
-            "bg": (34, 39, 46),
-            "panel": (45, 52, 61),
-            "panel2": (57, 66, 78),
-            "text": (236, 240, 245),
-            "muted": (175, 184, 196),
-            "accent": (88, 166, 255),
-            "ok": (86, 196, 120),
-            "err": (235, 111, 111),
-            "warn": (242, 201, 76),
-            "light": (240, 217, 181),
-            "dark": (181, 136, 99),
-            "select": (246, 246, 105),
-            "dot": (60, 60, 60),
-            "capture": (220, 90, 90),
-            "last": (255, 255, 120),
-        }
-        return colors[name]
+        return COLORS[name]
 
-    def _draw_text(self, text: str, pos, font=None, color=None, center=False):
+    def _draw_text(self, text: str, pos, font=None, color=None, center=False, max_width=None):
         font = font or self.font
-        color = color or self._color("text")
-        surf = font.render(str(text), True, color)
+        text = str(text)
+        if max_width is not None:
+            text = fit_text(text, max_width, lambda t: font.size(t)[0])
+        surf = font.render(text, True, color or self._color("text"))
         rect = surf.get_rect()
         if center:
             rect.center = pos
@@ -763,16 +752,40 @@ class DesktopApp:
     def _draw_button(self, button: Button) -> None:
         import pygame
 
-        color = self._color("accent") if button.enabled else (90, 95, 100)
         rect = pygame.Rect(button.rect)
-        pygame.draw.rect(self.screen, color, rect, border_radius=8)
-        pygame.draw.rect(self.screen, (20, 20, 20), rect, 2, border_radius=8)
-        self._draw_text(button.label, rect.center, font=self.font_small, color=(10, 10, 10), center=True)
+        hover = button.enabled and rect.collidepoint(pygame.mouse.get_pos())
+        if not button.enabled:
+            fill, text_color = self._color("panel2"), self._color("muted")
+        elif button.primary:
+            fill = self._color("accent_hover") if hover else self._color("accent")
+            text_color = (255, 255, 255)
+        else:
+            fill = self._color("hover") if hover else self._color("panel2")
+            text_color = self._color("text")
+        pygame.draw.rect(self.screen, fill, rect, border_radius=8)
+        if not button.primary:
+            pygame.draw.rect(self.screen, self._color("border"), rect, 1, border_radius=8)
+        self._draw_text(
+            button.label,
+            rect.center,
+            font=self.font_small,
+            color=text_color,
+            center=True,
+            max_width=rect.width - 12,
+        )
 
     def _draw_panel(self, rect, color=None):
         import pygame
 
-        pygame.draw.rect(self.screen, color or self._color("panel"), pygame.Rect(rect), border_radius=10)
+        pygame.draw.rect(self.screen, color or self._color("panel"), rect, border_radius=12)
+        pygame.draw.rect(self.screen, self._color("border"), rect, 1, border_radius=12)
+
+    def _draw_header(self, title: str, subtitle: str) -> None:
+        self.screen.fill(self._color("bg"))
+        self._draw_text(title, (40, 18), font=self.font_big, max_width=1040)
+        self._draw_text(
+            subtitle, (40, 64), font=self.font_small, color=self._color("muted"), max_width=1040
+        )
 
     def _button_hit(self, buttons: list[Button], pos) -> Button | None:
         import pygame
@@ -782,97 +795,359 @@ class DesktopApp:
                 return button
         return None
 
-    def _layout_home(self):
-        buttons = []
-        buttons.append(Button("New collection", (40, 120, 180, 40), "new"))
-        buttons.append(Button("Stats", (240, 120, 120, 40), "stats"))
-        buttons.append(Button("Quit", (380, 120, 100, 40), "quit"))
-        y = 200 - self.scroll_y
-        for entry in self.sets:
-            spec = entry["spec"]
-            rect = (40, y, 760, 72)
-            buttons.append(Button("", rect, f"select:{spec['set_id']}", enabled=True))
-            buttons.append(Button("Open/Continue", (820, y + 16, 150, 40), f"open:{spec['set_id']}"))
-            buttons.append(Button("Run again", (990, y + 16, 120, 40), f"restart:{spec['set_id']}"))
-            y += 84
-        return buttons
-
     def _draw_home(self) -> list[Button]:
         import pygame
 
-        self.screen.fill(self._color("bg"))
-        self._draw_text("Chess Puzzles - Collections", (40, 30), font=self.font_big)
-        self._draw_text("Pick a collection, create a new one, or review stats.", (40, 75), color=self._color("muted"))
-        buttons = self._layout_home()
-        # top buttons
-        for b in buttons[:3]:
-            self._draw_button(b)
-        # list
-        y = 200 - self.scroll_y
+        self._draw_header(
+            "Chess Puzzles", "Pick a collection, create a new one, or review your stats."
+        )
+        buttons = [
+            Button("New collection", (40, 106, 170, 42), "new", primary=True),
+            Button("Stats", (222, 106, 110, 42), "stats"),
+            Button("Quit", (344, 106, 100, 42), "quit"),
+        ]
+        for button in buttons:
+            self._draw_button(button)
+
+        region = pygame.Rect(40, 172, 1200, self.height - 172 - 48)
+        row_h, gap = 84, 12
+        content_h = len(self.sets) * (row_h + gap) - gap
+        self.scroll_y = max(0, min(self.scroll_y, content_h - region.height))
+        if not self.sets:
+            self._draw_panel(region.move(0, 0))
+            self._draw_text(
+                "No collections yet. Create one to start training.",
+                region.center,
+                color=self._color("muted"),
+                center=True,
+            )
+
+        self.screen.set_clip(region)
+        y = region.y - self.scroll_y
         for entry in self.sets:
             spec = entry["spec"]
-            rect = pygame.Rect(40, y, 760, 72)
+            rect = pygame.Rect(region.x, y, region.width - 14, row_h)
+            y += row_h + gap
+            visible = rect.clip(region)
+            if visible.height <= 0:
+                continue
             selected = spec["set_id"] == self.selected_set_id
-            pygame.draw.rect(self.screen, self._color("panel2") if selected else self._color("panel"), rect, border_radius=8)
-            pygame.draw.rect(self.screen, self._color("accent") if selected else (80, 80, 80), rect, 2, border_radius=8)
-            title = f"#{spec['set_id']} {spec['name']}"
-            meta = f"count={spec['count']} rating={spec.get('rating_min') or '-'}-{spec.get('rating_max') or '-'} themes={','.join(spec.get('themes_any') or []) or 'any'} seed={spec['seed']} target={spec['mastery_target']}"
-            progress = f"graduated {entry['graduated']}/{spec['count']} | practiced {entry['progressed']} | sessions {entry['sessions']}"
-            self._draw_text(title, (56, y + 8), font=self.font)
-            self._draw_text(meta, (56, y + 32), font=self.font_small, color=self._color("muted"))
-            self._draw_text(progress, (56, y + 52), font=self.font_small, color=self._color("muted"))
-            y += 84
-        # action buttons for rows
-        for b in buttons[3:]:
-            if b.label:
-                self._draw_button(b)
+            self._draw_panel(rect, self._color("panel2") if selected else None)
+            if selected:
+                pygame.draw.rect(self.screen, self._color("accent"), rect, 2, border_radius=12)
+            themes = ", ".join(theme_label(t) for t in spec.get("themes_any") or []) or "Any theme"
+            low, high = spec.get("rating_min"), spec.get("rating_max")
+            rating = "Any rating" if low is None and high is None else f"Rating {low or 0}-{high or 'max'}"
+            text_w = 830
+            self._draw_text(spec["name"], (rect.x + 18, rect.y + 8), max_width=text_w)
+            self._draw_text(
+                f"{spec['count']} puzzles  ·  {rating}  ·  {themes}",
+                (rect.x + 18, rect.y + 36),
+                font=self.font_small,
+                color=self._color("muted"),
+                max_width=text_w,
+            )
+            total = max(1, int(spec["count"]))
+            bar = pygame.Rect(rect.x + 18, rect.bottom - 18, 260, 6)
+            pygame.draw.rect(self.screen, self._color("border"), bar, border_radius=3)
+            done = bar.copy()
+            done.width = int(bar.width * min(1.0, entry["graduated"] / total))
+            if done.width:
+                pygame.draw.rect(self.screen, self._color("ok"), done, border_radius=3)
+            self._draw_text(
+                f"{entry['graduated']}/{spec['count']} mastered  ·  {entry['sessions']} session{'' if entry['sessions'] == 1 else 's'}",
+                (bar.right + 14, bar.centery - 10),
+                font=self.font_tiny,
+                color=self._color("muted"),
+            )
+            row_buttons = [
+                Button("Continue", (rect.right - 276, rect.y + 21, 130, 42), f"open:{spec['set_id']}", primary=True),
+                Button("Run again", (rect.right - 136, rect.y + 21, 120, 42), f"restart:{spec['set_id']}"),
+            ]
+            for button in row_buttons:
+                self._draw_button(button)
+                hit = pygame.Rect(button.rect).clip(region)
+                if hit.height > 0:
+                    buttons.append(Button(button.label, tuple(hit), button.action))
+            buttons.append(Button("", tuple(visible), f"select:{spec['set_id']}"))
+        self.screen.set_clip(None)
+        if content_h > region.height:
+            self._draw_scrollbar(
+                pygame.Rect(region.right - 6, region.y, 6, region.height),
+                self.scroll_y,
+                region.height,
+                content_h,
+            )
         self._draw_message()
         return buttons
 
-    def _layout_new_form(self):
-        labels = [
-            ("name", "Name"),
-            ("count", "Count (n)"),
-            ("rating_min", "Rating min"),
-            ("rating_max", "Rating max"),
-            ("themes", "Themes (comma-separated)"),
-            ("seed", "Seed"),
-            ("mastery_target", "Mastery target"),
-        ]
-        inputs = []
-        y = 120
-        for name, label in labels:
-            inputs.append(TextInput(name, label, (260, y, 520, 38), value=self.new_form.get(name, "")))
-            y += 58
-        buttons = [
-            Button("Random seed", (800, 120 + 58 * 5, 140, 38), "random_seed"),
-            Button("Create", (260, y + 20, 120, 42), "create_set"),
-            Button("Back", (400, y + 20, 120, 42), "back_home"),
-        ]
-        return inputs, buttons
-
-    def _draw_new(self):
+    def _draw_scrollbar(self, track, offset, page, total) -> None:
         import pygame
 
-        self.screen.fill(self._color("bg"))
-        self._draw_text("New collection", (40, 30), font=self.font_big)
-        self._draw_text("Set up n puzzles and start a Woodpecker run.", (40, 75), color=self._color("muted"))
-        inputs, buttons = self._layout_new_form()
-        for inp in inputs:
-            self._draw_text(inp.label, (40, inp.rect[1] + 8), font=self.font_small)
-            rect = pygame.Rect(inp.rect)
-            active = self.form_focus == inp.name
-            pygame.draw.rect(self.screen, (250, 250, 250), rect, border_radius=6)
-            pygame.draw.rect(self.screen, self._color("accent") if active else (120, 120, 120), rect, 2, border_radius=6)
-            value = inp.value or inp.placeholder
-            color = (20, 20, 20) if inp.value else (110, 110, 110)
-            self._draw_text(value, (rect.x + 10, rect.y + 8), font=self.font_small, color=color)
-        self._draw_text("Theme suggestions: " + ", ".join(THEME_SUGGESTIONS), (40, 560), font=self.font_small, color=self._color("muted"))
-        for b in buttons:
-            self._draw_button(b)
-        self._draw_message()
-        return inputs, buttons
+        pygame.draw.rect(self.screen, self._color("panel2"), track, border_radius=3)
+        thumb_h = max(24, int(track.height * page / total))
+        travel = track.height - thumb_h
+        thumb_y = track.y + int(travel * offset / max(1, total - page))
+        pygame.draw.rect(
+            self.screen, self._color("muted"), (track.x, thumb_y, track.width, thumb_h), border_radius=3
+        )
 
+    # ---------------------- new collection form ----------------------
+    def _open_new_form(self) -> None:
+        if not self.theme_dropdown.options:
+            counts: Counter[str] = Counter()
+            self._puzzle_index = []
+            for puzzle in self._all_puzzles().values():
+                themes = frozenset(puzzle["themes"])
+                counts.update(themes)
+                self._puzzle_index.append((int(puzzle["rating"]), themes))
+            self.theme_dropdown.options = build_theme_options(counts)
+        self.theme_dropdown.close()
+        self.theme_dropdown.set_selected(parse_theme_text(self.new_form.get("themes", "")))
+        for name in FORM_FIELDS:
+            self.editors[name].set_value(self.new_form.get(name, ""))
+        self.screen_name = "new"
+        self._focus("name")
+        self.set_message("")
+
+    def _focus(self, name: str | None, *, select: bool = True) -> None:
+        self.form_focus = name
+        editor = self.editors.get(name or "")
+        if editor and select:
+            editor.select_all()
+
+    def _sync_form(self) -> None:
+        for name in FORM_FIELDS:
+            self.new_form[name] = self.editors[name].value
+        self.new_form["themes"] = ",".join(self.theme_dropdown.selected)
+        self.theme_dropdown.set_query(self.editors["theme_search"].value)
+
+    def _open_dropdown(self) -> None:
+        self.theme_dropdown.open()
+        self.editors["theme_search"].set_value("")
+        self._focus("theme_search")
+
+    def _close_dropdown(self) -> None:
+        self.theme_dropdown.close()
+        self.editors["theme_search"].set_value("")
+        self._focus("themes")
+
+    def _match_count(self) -> int:
+        def number(name: str) -> int | None:
+            value = self.new_form.get(name, "")
+            return int(value) if value else None
+
+        key = (self.new_form["themes"], number("rating_min"), number("rating_max"))
+        if self._match_cache is None or self._match_cache[0] != key:
+            count = count_matching_puzzles(
+                self._puzzle_index, self.theme_dropdown.selected, key[1], key[2]
+            )
+            self._match_cache = (key, count)
+        return self._match_cache[1]
+
+    def _draw_text_input(self, name: str, rect, placeholder: str = "") -> None:
+        import pygame
+
+        rect = pygame.Rect(rect)
+        self._text_rects[name] = tuple(rect)
+        editor = self.editors[name]
+        active = self.form_focus == name
+        font = self.font_small
+        pygame.draw.rect(self.screen, self._color("field"), rect, border_radius=8)
+        pygame.draw.rect(
+            self.screen,
+            self._color("accent") if active else self._color("border"),
+            rect,
+            2 if active else 1,
+            border_radius=8,
+        )
+        inner = rect.inflate(-2 * TEXT_PAD, -12)
+
+        def measure(text: str) -> int:
+            return font.size(text)[0]
+
+        caret = measure(editor.value[: editor.cursor])
+        if caret - editor.scroll_x > inner.width - 2:
+            editor.scroll_x = caret - inner.width + 2
+        editor.scroll_x = min(editor.scroll_x, caret, max(0, measure(editor.value) - inner.width + 2))
+        text_y = inner.centery - font.get_height() // 2
+
+        self.screen.set_clip(inner)
+        if active and editor.has_selection():
+            start, end = editor.selection_bounds()
+            x1 = inner.x - editor.scroll_x + measure(editor.value[:start])
+            x2 = inner.x - editor.scroll_x + measure(editor.value[:end])
+            pygame.draw.rect(self.screen, self._color("selection"), (x1, inner.y, x2 - x1, inner.height))
+        if editor.value:
+            self._draw_text(editor.value, (inner.x - editor.scroll_x, text_y), font=font)
+        elif placeholder:
+            self._draw_text(placeholder, (inner.x, text_y), font=font, color=self._color("muted"))
+        blink_on = (pygame.time.get_ticks() - self._caret_reset) % 1000 < 550
+        if active and blink_on:
+            x = inner.x - editor.scroll_x + caret
+            pygame.draw.line(self.screen, self._color("text"), (x, inner.y + 2), (x, inner.bottom - 3), 2)
+        self.screen.set_clip(None)
+
+    def _draw_new(self) -> list[Button]:
+        import pygame
+
+        self._draw_header("New collection", "Choose what to practise. Leave a filter empty to include everything.")
+        self._draw_panel((40, 106, 1200, 490))
+        fields = [
+            ("name", "Name", (64, 158, 540, 42), ""),
+            ("count", "Number of puzzles", (64, 246, 262, 42), ""),
+            ("mastery_target", "Solves in a row to master", (342, 246, 262, 42), ""),
+            ("rating_min", "Minimum rating", (64, 334, 262, 42), "Any"),
+            ("rating_max", "Maximum rating", (342, 334, 262, 42), "Any"),
+            ("seed", "Shuffle seed", (64, 422, 262, 42), ""),
+        ]
+        for name, label, rect, placeholder in fields:
+            self._draw_text(label, (rect[0], rect[1] - 27), font=self.font_small, color=self._color("muted"))
+            self._draw_text_input(name, rect, placeholder)
+
+        matches = self._match_count()
+        wanted = int(self.new_form["count"] or 0)
+        if matches == 0:
+            note, color = "No puzzles match these filters.", self._color("err")
+        elif matches < wanted:
+            note, color = f"Only {matches:,} puzzles match these filters.", self._color("warn")
+        else:
+            note, color = f"{matches:,} puzzles match these filters.", self._color("ok")
+        self._draw_text(note, (64, 500), font=self.font_small, color=color)
+
+        buttons = [
+            Button("Randomise", (342, 422, 130, 42), "random_seed"),
+            Button("Create and start", (40, 620, 180, 46), "create_set", primary=True),
+            Button("Back", (232, 620, 110, 46), "back_home"),
+        ]
+
+        # Themes: a select-style field with removable chips underneath.
+        dropdown = self.theme_dropdown
+        field_rect = pygame.Rect(DROPDOWN_FIELD)
+        self._draw_text(
+            "Themes / puzzle types",
+            (field_rect.x, field_rect.y - 27),
+            font=self.font_small,
+            color=self._color("muted"),
+        )
+        active = dropdown.is_open or self.form_focus == "themes"
+        pygame.draw.rect(self.screen, self._color("field"), field_rect, border_radius=8)
+        pygame.draw.rect(
+            self.screen,
+            self._color("accent") if active else self._color("border"),
+            field_rect,
+            2 if active else 1,
+            border_radius=8,
+        )
+        summary = ", ".join(theme_label(slug) for slug in dropdown.selected) or "Any theme"
+        self._draw_text(
+            summary,
+            (field_rect.x + TEXT_PAD, field_rect.centery - self.font_small.get_height() // 2),
+            font=self.font_small,
+            max_width=field_rect.width - 60,
+        )
+        cx, cy = field_rect.right - 22, field_rect.centery
+        tip = -4 if dropdown.is_open else 4
+        pygame.draw.polygon(
+            self.screen, self._color("muted"), [(cx - 7, cy - tip), (cx + 7, cy - tip), (cx, cy + tip)]
+        )
+        buttons.append(Button("", tuple(field_rect), "theme_dropdown"))
+
+        if dropdown.selected:
+            x, y = field_rect.x, field_rect.bottom + 14
+            chips = [(f"{theme_label(s)}  ×", f"theme_remove:{s}") for s in dropdown.selected]
+            chips.append(("Clear all", "theme_clear"))
+            for index, (label, action) in enumerate(chips):
+                w = self.font_small.size(label)[0] + 26
+                if x + w > field_rect.right:
+                    x, y = field_rect.x, y + 42
+                if y > 500 and index < len(chips) - 1:
+                    self._draw_text(f"+{len(chips) - 1 - index} more (open the list to edit)", (x, y), font=self.font_small)
+                    break
+                buttons.append(Button(label, (x, y, w, 34), action))
+                x += w + 8
+        else:
+            self._draw_text(
+                "Click to pick from the list. Puzzles with any chosen theme are included.",
+                (field_rect.x, field_rect.bottom + 12),
+                font=self.font_small,
+                color=self._color("muted"),
+                max_width=field_rect.width,
+            )
+        for button in buttons:
+            if button.label:
+                self._draw_button(button)
+        self._draw_message()
+        if dropdown.is_open:
+            self._draw_dropdown()
+        return buttons
+
+    def _dropdown_rects(self) -> dict[str, tuple[int, int, int, int]]:
+        x, y, w, h = DROPDOWN_FIELD
+        top = y + h + 6
+        list_h = DROPDOWN_ROWS * DROPDOWN_ROW_H
+        return {
+            "popup": (x, top, w, list_h + 66),
+            "search": (x + 10, top + 10, w - 20, 38),
+            "list": (x + 10, top + 56, w - 34, list_h),
+            "track": (x + w - 20, top + 56, 10, list_h),
+        }
+
+    def _dropdown_row_at(self, pos) -> int | None:
+        x, y, w, h = self._dropdown_rects()["list"]
+        if not (x <= pos[0] < x + w and y <= pos[1] < y + h):
+            return None
+        index = self.theme_dropdown.scroll + (pos[1] - y) // DROPDOWN_ROW_H
+        return index if index < len(self.theme_dropdown.filtered()) else None
+
+    def _draw_dropdown(self) -> None:
+        import pygame
+
+        dropdown = self.theme_dropdown
+        rects = self._dropdown_rects()
+        popup = pygame.Rect(rects["popup"])
+        shadow = pygame.Surface((popup.width + 16, popup.height + 16), pygame.SRCALPHA)
+        pygame.draw.rect(shadow, (0, 0, 0, 90), shadow.get_rect(), border_radius=16)
+        self.screen.blit(shadow, (popup.x - 8, popup.y - 4))
+        self._draw_panel(popup, self._color("panel2"))
+        self._draw_text_input("theme_search", rects["search"], "Type to search themes")
+        items = dropdown.filtered()
+        x, y, w, _ = rects["list"]
+        if not items:
+            self._draw_text("No matching themes.", (x + 8, y + 8), font=self.font_small, color=self._color("muted"))
+        for offset, option in enumerate(items[dropdown.scroll : dropdown.scroll + DROPDOWN_ROWS]):
+            row = pygame.Rect(x, y + offset * DROPDOWN_ROW_H, w, DROPDOWN_ROW_H)
+            if dropdown.scroll + offset == dropdown.highlight:
+                pygame.draw.rect(self.screen, self._color("hover"), row, border_radius=6)
+            box = pygame.Rect(row.x + 8, row.centery - 9, 18, 18)
+            if option.slug in dropdown.selected:
+                pygame.draw.rect(self.screen, self._color("accent"), box, border_radius=4)
+                points = [(box.x + 4, box.y + 9), (box.x + 8, box.y + 13), (box.x + 14, box.y + 5)]
+                pygame.draw.lines(self.screen, (255, 255, 255), False, points, 2)
+            else:
+                pygame.draw.rect(self.screen, self._color("muted"), box, 1, border_radius=4)
+            text_y = row.centery - self.font_small.get_height() // 2
+            self._draw_text(option.label, (row.x + 36, text_y), font=self.font_small, max_width=250)
+            self._draw_text(
+                option.category, (row.x + 300, text_y), font=self.font_small, color=self._color("muted"), max_width=140
+            )
+            count = f"{option.count:,}"
+            self._draw_text(
+                count,
+                (row.right - 8 - self.font_small.size(count)[0], text_y),
+                font=self.font_small,
+                color=self._color("muted"),
+            )
+        if len(items) > DROPDOWN_ROWS:
+            self._draw_scrollbar(pygame.Rect(rects["track"]), dropdown.scroll, DROPDOWN_ROWS, len(items))
+
+    def _scroll_dropdown_to(self, y: int) -> None:
+        _, top, _, height = self._dropdown_rects()["track"]
+        rows = max(0, len(self.theme_dropdown.filtered()) - DROPDOWN_ROWS)
+        fraction = max(0.0, min(1.0, (y - top) / height))
+        self.theme_dropdown.scroll = round(rows * fraction)
+
+    # ---------------------- board ----------------------
     def _board_rect(self):
         return (40, 110, 640, 640)
 
@@ -880,12 +1155,11 @@ class DesktopApp:
         import pygame
 
         if self.solve is None or not self.solve.state.get("board_fen") or self.solve.puzzle is None:
-            self._draw_panel((40, 110, 640, 640))
+            self._draw_panel(self._board_rect())
             self._draw_text("No active puzzle.", (70, 140), color=self._color("muted"))
             return
         board = chess.Board(self.solve.state["board_fen"])
-        puzzle = self.solve.puzzle
-        orientation = board_orientation_for_puzzle(puzzle)
+        orientation = board_orientation_for_puzzle(self.solve.puzzle)
         left, top, size, _ = self._board_rect()
         sq = size // 8
         last_uci = self.solve.state.get("last_move_uci")
@@ -896,478 +1170,644 @@ class DesktopApp:
             except ValueError:
                 last_move = None
         selected = self.solve.selected_square
-        legal_targets = {m.to_square: m for m in legal_moves_for_square(board, selected)}
         check_square = board.king(board.turn) if board.is_check() else None
 
-        for rank in range(8):
-            for file_idx in range(8):
-                square = chess.square(file_idx, rank) if orientation == chess.WHITE else chess.square(7 - file_idx, rank)
-                # compute draw row/col
-                if orientation == chess.WHITE:
-                    col = file_idx
-                    row = 7 - rank
-                    actual_square = chess.square(file_idx, rank)
-                else:
-                    col = file_idx
-                    row = rank
-                    actual_square = chess.square(7 - file_idx, 7 - rank)
-                rect = pygame.Rect(left + col * sq, top + row * sq, sq, sq)
-                light = (chess.square_file(actual_square) + chess.square_rank(actual_square)) % 2 == 1
-                color = self._color("light") if light else self._color("dark")
-                pygame.draw.rect(self.screen, color, rect)
-                if last_move and actual_square in (last_move.from_square, last_move.to_square):
-                    overlay = pygame.Surface((sq, sq), pygame.SRCALPHA)
-                    overlay.fill((246, 246, 105, 110))
-                    self.screen.blit(overlay, rect.topleft)
-                if selected == actual_square:
-                    overlay = pygame.Surface((sq, sq), pygame.SRCALPHA)
-                    overlay.fill((80, 180, 255, 110))
-                    self.screen.blit(overlay, rect.topleft)
-                if check_square == actual_square:
-                    overlay = pygame.Surface((sq, sq), pygame.SRCALPHA)
-                    overlay.fill((235, 80, 80, 120))
-                    self.screen.blit(overlay, rect.topleft)
+        def tint(rect, rgba) -> None:
+            overlay = pygame.Surface((sq, sq), pygame.SRCALPHA)
+            overlay.fill(rgba)
+            self.screen.blit(overlay, rect.topleft)
 
-        # coordinates
-        files = "abcdefgh" if orientation == chess.WHITE else "hgfedcba"
-        ranks = "87654321" if orientation == chess.WHITE else "12345678"
-        for i, f in enumerate(files):
-            self._draw_text(f, (left + i * sq + 4, top + size - 20), font=self.font_small, color=(40, 40, 40))
-        for i, r in enumerate(ranks):
-            self._draw_text(r, (left + 4, top + i * sq + 2), font=self.font_small, color=(40, 40, 40))
-
-        # pieces
         for square in chess.SQUARES:
-            piece = board.piece_at(square)
-            if not piece:
-                continue
-            if self.solve.drag_from == square and self.solve.drag_pos is not None:
-                continue
-            self._draw_piece(piece, square, orientation)
+            rect = pygame.Rect(square_to_rect(square, self._board_rect(), orientation))
+            light = (chess.square_file(square) + chess.square_rank(square)) % 2 == 1
+            pygame.draw.rect(self.screen, self._color("light" if light else "dark"), rect)
+            if last_move and square in (last_move.from_square, last_move.to_square):
+                tint(rect, (246, 236, 90, 120))
+            if selected == square:
+                tint(rect, (80, 170, 255, 130))
+            if check_square == square:
+                tint(rect, (235, 60, 60, 140))
+            # Coordinates sit on the left and bottom edge squares.
+            label_color = self._color("dark" if light else "light")
+            if rect.x == left:
+                self._draw_text(
+                    chess.RANK_NAMES[chess.square_rank(square)], (rect.x + 4, rect.y + 1), self.font_tiny, label_color
+                )
+            if rect.bottom == top + size:
+                name = chess.FILE_NAMES[chess.square_file(square)]
+                self._draw_text(name, (rect.right - 13, rect.bottom - 21), self.font_tiny, label_color)
 
-        # legal move markers
-        for target_sq, move in legal_targets.items():
-            rect = pygame.Rect(square_to_rect(target_sq, self._board_rect(), orientation))
-            center = rect.center
-            if board.piece_at(target_sq) is not None or move.promotion:
-                pygame.draw.circle(self.screen, self._color("capture"), center, sq // 2 - 6, width=5)
+        dragging = self.solve.drag_from is not None and self.solve.drag_pos is not None
+        for square, piece in board.piece_map().items():
+            if not (dragging and square == self.solve.drag_from):
+                self._draw_piece(piece, pygame.Rect(square_to_rect(square, self._board_rect(), orientation)))
+
+        for target in {m.to_square for m in legal_moves_for_square(board, selected)}:
+            rect = pygame.Rect(square_to_rect(target, self._board_rect(), orientation))
+            marker = pygame.Surface((sq, sq), pygame.SRCALPHA)
+            if board.piece_at(target) is not None:
+                pygame.draw.circle(marker, (200, 50, 50, 170), (sq // 2, sq // 2), sq // 2 - 3, width=6)
             else:
-                pygame.draw.circle(self.screen, self._color("dot"), center, sq // 7)
+                pygame.draw.circle(marker, (20, 20, 20, 90), (sq // 2, sq // 2), sq // 6)
+            self.screen.blit(marker, rect.topleft)
 
-        # dragged piece
-        if self.solve.drag_from is not None and self.solve.drag_pos is not None:
+        if dragging:
             piece = board.piece_at(self.solve.drag_from)
             if piece:
-                pos = self.solve.drag_pos
-                glyph = PIECE_LETTERS[(piece.piece_type, piece.color)]
-                color = (250, 250, 250) if piece.color == chess.WHITE else (25, 25, 25)
-                outline = (20, 20, 20) if piece.color == chess.WHITE else (230, 230, 230)
-                # simple text piece with outline
-                surf = self.font_piece.render(glyph, True, color)
-                rect = surf.get_rect(center=pos)
-                shadow = self.font_piece.render(glyph, True, outline)
-                for dx, dy in ((1,0),(-1,0),(0,1),(0,-1)):
-                    self.screen.blit(shadow, rect.move(dx, dy))
-                self.screen.blit(surf, rect)
+                rect = pygame.Rect(0, 0, sq, sq)
+                rect.center = self.solve.drag_pos
+                self._draw_piece(piece, rect)
 
-        # border
-        pygame.draw.rect(self.screen, (20, 20, 20), pygame.Rect(left, top, size, size), 3)
+        pygame.draw.rect(self.screen, self._color("border"), (left - 2, top - 2, size + 4, size + 4), 2)
 
-    def _draw_piece(self, piece: chess.Piece, square: int, orientation: chess.Color) -> None:
-        import pygame
-
-        rect = pygame.Rect(square_to_rect(square, self._board_rect(), orientation))
-        glyph = PIECE_LETTERS[(piece.piece_type, piece.color)]
-        color = (252, 252, 252) if piece.color == chess.WHITE else (30, 30, 30)
-        outline = (25, 25, 25) if piece.color == chess.WHITE else (235, 235, 235)
-        surf = self.font_piece.render(glyph, True, color)
-        text_rect = surf.get_rect(center=rect.center)
-        shadow = self.font_piece.render(glyph, True, outline)
+    def _draw_piece(self, piece: chess.Piece, rect) -> None:
+        sprite = self.sprites.get(piece.piece_type, piece.color, rect.width)
+        if sprite is not None:
+            self.screen.blit(sprite, rect.topleft)
+            return
+        # Fallback when a sprite file is missing: outlined letter.
+        glyph = piece.symbol().upper()
+        white = piece.color == chess.WHITE
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            self.screen.blit(shadow, text_rect.move(dx, dy))
-        self.screen.blit(surf, text_rect)
+            self._draw_text(
+                glyph,
+                (rect.centerx + dx, rect.centery + dy),
+                self.font_big,
+                (20, 20, 20) if white else (235, 235, 235),
+                center=True,
+            )
+        self._draw_text(glyph, rect.center, self.font_big, (250, 250, 250) if white else (25, 25, 25), center=True)
 
-    def _draw_solve(self):
-
-        self.screen.fill(self._color("bg"))
+    def _draw_solve(self) -> list[Button]:
         if self.solve is None:
-            self._draw_text("No session.", (40, 40), font=self.font_big)
-            return [Button("Back", (40, 100, 120, 40), "back_home")]
-        training_set = self.db.get_set(self.solve.set_id)
+            self._draw_header("No session", "")
+            button = Button("Back", (40, 106, 120, 42), "back_home")
+            self._draw_button(button)
+            return [button]
+        training_set = self.db.get_set(self.solve.set_id) or {}
         puzzle = self.solve.puzzle
         state = self.solve.state
-        target = training_set["mastery_target"] if training_set else 1
+        target = training_set.get("mastery_target", 1)
         status = status_for_state(state, target)
-        self._draw_text(f"Solving: {training_set['name'] if training_set else self.solve.set_id}", (40, 20), font=self.font_big)
         meta = "No active puzzle"
         if puzzle:
-            meta = f"Puzzle {puzzle['puzzle_id']} | rating {puzzle.get('rating','?')} | themes {', '.join(puzzle.get('themes') or [])}"
-        self._draw_text(meta, (40, 62), font=self.font_small, color=self._color("muted"))
+            themes = ", ".join(theme_label(t) for t in puzzle.get("themes") or [])
+            meta = f"Puzzle {puzzle['puzzle_id']}  ·  Rating {puzzle.get('rating', '?')}  ·  {themes}"
+        self._draw_header(training_set.get("name", "Collection"), meta)
         self._draw_board()
 
-        # right panel
-        px = 720
-        self._draw_panel((700, 100, 540, 650), self._color("panel"))
-        self._draw_text("Progress", (px, 120), font=self.font)
-        self._draw_text(f"Queue: {status['position']}/{status['queue_total']}   Graduated: {status['graduated']}/{training_set['count'] if training_set else '?'}   Target: {target}", (px, 150), font=self.font_small)
-        attempts = len(state.get("attempts") or [])
-        solved = sum(1 for a in state.get("attempts") or [] if a.get("solved"))
-        failed = attempts - solved
-        self._draw_text(f"Attempts: {attempts}  Solved: {solved}  Failed: {failed}", (px, 175), font=self.font_small)
-        if puzzle:
-            prog = state.get("progress", {}).get(puzzle["puzzle_id"], {})
-            self._draw_text(f"Current puzzle streak: {prog.get('correct_streak',0)} / {target}  attempts: {prog.get('attempts',0)}", (px, 200), font=self.font_small)
+        px, width = 724, 492
+        small, muted = self.font_small, self._color("muted")
+        self._draw_panel((700, 108, 540, 644))
 
-        # feedback
-        fb_color = {"success": self._color("ok"), "error": self._color("err"), "info": self._color("warn")}.get(self.solve.feedback_kind, self._color("text"))
-        self._draw_text(self.solve.feedback_title or "Your move", (px, 240), font=self.font, color=fb_color)
-        self._draw_wrapped(self.solve.feedback_detail or "Click or drag a piece. Legal destinations are highlighted.", (px, 268), 500, self.font_small, self._color("text"))
-
-        # move list
-        self._draw_text("Moves", (px, 360), font=self.font)
-        entries = self.solve.move_entries or (move_list_entries(puzzle, state.get("player_moves") or []) if puzzle else [])
-        move_text = " ".join(e["san"] for e in entries) if entries else "(none)"
-        self._draw_wrapped(move_text, (px, 388), 500, self.font_small, self._color("muted"))
-
-        # solution
-        if self.solve.show_solution and puzzle:
-            sol = validation.solution_player_moves(puzzle)[self.solve.solution_reveal_from:]
-            self._draw_text("Solution (remaining)", (px, 470), font=self.font_small, color=self._color("warn"))
-            self._draw_wrapped(" ".join(sol) if sol else "(none)", (px, 495), 500, self.font_small, self._color("warn"))
-
-        # controls
-        buttons = [
-            Button("Back", (720, 690, 100, 40), "back_home"),
-            Button("Stats", (830, 690, 90, 40), "stats"),
-            Button("Restart run", (930, 690, 130, 40), f"restart:{self.solve.set_id}"),
+        attempts = state.get("attempts") or []
+        solved = sum(1 for a in attempts if a.get("solved"))
+        self._draw_text("Progress", (px, 122))
+        complete = mastery.is_complete(state)
+        # After an attempt the queue has advanced, but its puzzle is still on screen.
+        position = status["position"] - int(self.solve.awaiting_next and not complete)
+        lines = [
+            f"Puzzle {position} of {status['queue_total']}  ·  {status['graduated']} mastered",
+            f"{solved} solved  ·  {len(attempts) - solved} failed",
         ]
-        if self.solve.awaiting_next or mastery.is_complete(state):
-            label = "Summary" if mastery.is_complete(state) else "Next puzzle"
-            buttons.append(Button(label, (1070, 690, 140, 40), "next"))
-        for b in buttons:
-            self._draw_button(b)
+        if puzzle:
+            streak = state.get("progress", {}).get(puzzle["puzzle_id"], {}).get("correct_streak", 0)
+            lines.append(f"This puzzle: {streak} of {target} solves in a row")
+        for index, line in enumerate(lines):
+            self._draw_text(line, (px, 154 + index * 25), font=small, color=muted, max_width=width)
 
-        # promotion chooser
+        side = "Your move"
+        if puzzle and board_orientation_for_puzzle(puzzle) == chess.WHITE:
+            side = "White to move"
+        elif puzzle:
+            side = "Black to move"
+        kinds = {"success": "ok", "error": "err"}
+        title = self.solve.feedback_title
+        if not title or title == "Your move":
+            title = side
+        self._draw_text(
+            title, (px, 252), font=self.font_mid, color=self._color(kinds.get(self.solve.feedback_kind, "text"))
+        )
+        self._draw_wrapped(
+            self.solve.feedback_detail or "Click or drag a piece. Legal destinations are marked.",
+            (px, 292),
+            width,
+            small,
+            self._color("text"),
+        )
+
+        self._draw_text("Moves", (px, 386))
+        entries = self.solve.move_entries or (
+            move_list_entries(puzzle, state.get("player_moves") or []) if puzzle else []
+        )
+        self._draw_wrapped("  ".join(e["san"] for e in entries) or "None yet", (px, 416), width, small, muted)
+
+        if self.solve.show_solution and puzzle:
+            self._draw_text("Solution", (px, 506), color=self._color("warn"))
+            # SAN of the full remaining line, including the opponent's replies.
+            line = solution_san(puzzle)[2 * self.solve.solution_reveal_from + 1 :]
+            self._draw_wrapped("  ".join(line), (px, 536), width, small, self._color("text"))
+
+        buttons = [
+            Button("Back", (px, 690, 90, 44), "back_home"),
+            Button("Stats", (px + 100, 690, 90, 44), "stats"),
+            Button("Restart run", (px + 200, 690, 126, 44), f"restart:{self.solve.set_id}"),
+        ]
+        if self.solve.awaiting_next or complete:
+            label = "Summary" if complete else "Next puzzle"
+            buttons.append(Button(label, (px + 342, 690, 150, 44), "next", primary=True))
+        for button in buttons:
+            self._draw_button(button)
+        self._draw_message()
         if self.solve.pending_promotion and puzzle and state.get("board_fen"):
             self._draw_promotion_overlay()
-        self._draw_message()
         return buttons
 
     def _draw_wrapped(self, text, pos, max_width, font, color):
-        words = str(text).split()
-        if not words:
-            return
         x, y = pos
         line = ""
-        for word in words:
-            test = (line + " " + word).strip()
-            surf = font.render(test, True, color)
-            if surf.get_width() > max_width and line:
-                self.screen.blit(font.render(line, True, color), (x, y))
+        for word in str(text).split(" "):
+            test = f"{line} {word}" if line else word
+            if line and font.size(test)[0] > max_width:
+                self._draw_text(line, (x, y), font=font, color=color)
                 y += font.get_linesize()
                 line = word
             else:
                 line = test
         if line:
-            self.screen.blit(font.render(line, True, color), (x, y))
+            self._draw_text(line, (x, y), font=font, color=color)
 
     def _promotion_rects(self):
-        # center overlay
-        base_x, base_y = 220, 330
-        rects = {}
-        for i, piece in enumerate([chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT]):
-            rects[piece] = (base_x + i * 90, base_y, 80, 80)
-        return rects
+        pieces = [chess.QUEEN, chess.ROOK, chess.BISHOP, chess.KNIGHT]
+        return {piece: (185 + i * 90, 400, 80, 80) for i, piece in enumerate(pieces)}
 
     def _draw_promotion_overlay(self):
         import pygame
 
         overlay = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
-        overlay.fill((0, 0, 0, 120))
+        overlay.fill((0, 0, 0, 130))
         self.screen.blit(overlay, (0, 0))
-        panel = pygame.Rect(190, 290, 420, 150)
-        pygame.draw.rect(self.screen, self._color("panel2"), panel, border_radius=10)
-        pygame.draw.rect(self.screen, self._color("accent"), panel, 2, border_radius=10)
-        self._draw_text("Choose promotion", (260, 300), font=self.font, center=False)
-        rects = self._promotion_rects()
+        self._draw_panel((165, 346, 390, 154), self._color("panel2"))
+        self._draw_text("Promote to", (360, 372), center=True)
         board = self.current_board()
         color = board.turn if board else chess.WHITE
-        labels = {chess.QUEEN: "Q", chess.ROOK: "R", chess.BISHOP: "B", chess.KNIGHT: "N"}
-        for piece, rect in rects.items():
-            pygame.draw.rect(self.screen, (240, 240, 240), pygame.Rect(rect), border_radius=8)
-            glyph = labels[piece].upper() if color == chess.WHITE else labels[piece].lower()
-            self._draw_text(glyph, (rect[0] + 40, rect[1] + 40), font=self.font_piece, color=(20, 20, 20), center=True)
+        for piece_type, raw in self._promotion_rects().items():
+            rect = pygame.Rect(raw)
+            hover = rect.collidepoint(pygame.mouse.get_pos())
+            pygame.draw.rect(self.screen, self._color("light" if hover else "dark"), rect, border_radius=8)
+            self._draw_piece(chess.Piece(piece_type, color), rect)
 
-    def _draw_summary(self):
-        self.screen.fill(self._color("bg"))
-        self._draw_text("Session summary", (40, 30), font=self.font_big)
+    # ---------------------- summary and stats ----------------------
+    def _draw_tiles(self, tiles: list[tuple[str, str]], y: int) -> None:
+        gap = 16
+        width = (1200 - gap * (len(tiles) - 1)) // len(tiles)
+        for index, (label, value) in enumerate(tiles):
+            x = 40 + index * (width + gap)
+            self._draw_panel((x, y, width, 92))
+            self._draw_text(label, (x + 18, y + 12), font=self.font_small, color=self._color("muted"), max_width=width - 30)
+            self._draw_text(value, (x + 18, y + 42), font=self.font_mid, max_width=width - 30)
+
+    def _draw_summary(self) -> list[Button]:
         if not self.summary:
-            self._draw_text("No summary available.", (40, 90))
-            return [Button("Back", (40, 140, 120, 40), "back_home")]
-        summary = self.summary["summary"]
-        tset = self.summary.get("training_set") or {}
-        lines = [
-            f"Collection: {tset.get('name', '')}",
-            f"Attempted: {summary.get('puzzles_attempted', 0)}",
-            f"Solved: {summary.get('solved', 0)}",
-            f"Failed: {summary.get('failed', 0)}",
-            f"Accuracy: {summary.get('accuracy', 0.0) * 100:.1f}%",
-            f"Duration: {summary.get('duration_ms', 0)} ms",
-            f"Graduated puzzles: {len(self.summary.get('graduated') or [])}",
-        ]
-        y = 100
-        for line in lines:
-            self._draw_text(line, (40, y), font=self.font)
-            y += 34
-        buttons = [
-            Button("Back to collections", (40, y + 30, 190, 42), "back_home"),
-            Button("Run again", (250, y + 30, 140, 42), f"restart:{summary.get('set_id')}") ,
-            Button("Open collection", (410, y + 30, 160, 42), f"open:{summary.get('set_id')}") ,
-            Button("Stats", (590, y + 30, 100, 42), "stats"),
-        ]
-        for b in buttons:
-            self._draw_button(b)
+            self._draw_header("Session summary", "No summary available.")
+            buttons = [Button("Back", (40, 106, 120, 42), "back_home")]
+        else:
+            summary = self.summary["summary"]
+            tset = self.summary.get("training_set") or {}
+            self._draw_header("Session complete", tset.get("name", ""))
+            self._draw_tiles(
+                [
+                    ("Solved", f"{summary.get('solved', 0)} of {summary.get('puzzles_attempted', 0)}"),
+                    ("Accuracy", f"{summary.get('accuracy', 0.0) * 100:.0f}%"),
+                    ("Time", format_duration_ms(summary.get("duration_ms"))),
+                    ("Puzzles mastered", str(len(self.summary.get("graduated") or []))),
+                ],
+                110,
+            )
+            set_id = summary.get("set_id")
+            buttons = [
+                Button("Next session", (40, 230, 150, 44), f"open:{set_id}", primary=True),
+                Button("Run again", (202, 230, 130, 44), f"restart:{set_id}"),
+                Button("Stats", (344, 230, 100, 44), "stats"),
+                Button("Back to collections", (456, 230, 190, 44), "back_home"),
+            ]
+        for button in buttons:
+            self._draw_button(button)
         self._draw_message()
         return buttons
 
-    def _draw_stats(self):
+    def _draw_stats(self) -> list[Button]:
         import pygame
 
-        self.screen.fill(self._color("bg"))
-        self._draw_text("Stats", (40, 20), font=self.font_big)
         snap = self.stats_snapshot or {}
-        left = 40
-        top = 70 - self.scroll_y
-        lines = [
-            f"Total puzzles: {snap.get('total_puzzles', 0)}  Attempts: {snap.get('total_attempts', 0)}  Solved: {snap.get('total_solved', 0)}  Accuracy: {snap.get('overall_accuracy', 0.0)*100:.1f}%",
-            f"Daily streak: {snap.get('current_daily_streak', 0)} (longest {snap.get('longest_daily_streak', 0)})  Longest solve streak: {snap.get('longest_solve_streak', 0)}",
-            f"Best session accuracy: {snap.get('best_session_accuracy', 0.0)*100:.1f}%  Fastest solve: {snap.get('fastest_solve_ms')}",
+        small, muted = self.font_small, self._color("muted")
+        self._draw_header("Stats", f"{snap.get('total_attempts', 0)} attempts so far")
+        fastest = snap.get("fastest_solve_ms")
+        self._draw_tiles(
+            [
+                ("Solved", f"{snap.get('total_solved', 0)} of {snap.get('total_attempts', 0)}"),
+                ("Accuracy", f"{snap.get('overall_accuracy', 0.0) * 100:.0f}%"),
+                ("Day streak", f"{snap.get('current_daily_streak', 0)} (best {snap.get('longest_daily_streak', 0)})"),
+                ("Best solve streak", str(snap.get("longest_solve_streak", 0))),
+                ("Fastest solve", format_duration_ms(fastest) if fastest is not None else "-"),
+            ],
+            104,
+        )
+
+        def bucket_text(bucket) -> str:
+            return f"{bucket['solved']}/{bucket['attempts']}  ({bucket['accuracy'] * 100:.0f}%)"
+
+        by_theme = sorted((snap.get("by_theme") or {}).items(), key=lambda kv: (-kv[1]["attempts"], kv[0]))
+        columns = [
+            ("Most practised themes", [(theme_label(t), bucket_text(b)) for t, b in by_theme if b["attempts"]]),
+            ("By rating", [(band, bucket_text(b)) for band, b in (snap.get("by_rating_band") or {}).items()]),
+            (
+                "Recent sessions",
+                [
+                    (f"Session {s['session_id']}", f"{s['solved']}/{s['puzzles_attempted']}  ({s['accuracy'] * 100:.0f}%)")
+                    for s in self.stats_sessions
+                ],
+            ),
         ]
-        for line in lines:
-            self._draw_text(line, (left, top), font=self.font_small)
-            top += 28
+        for index, (title, rows) in enumerate(columns):
+            x = 40 + index * 405
+            self._draw_panel((x, 212, 390, 256))
+            self._draw_text(title, (x + 18, 222))
+            for row, (label, value) in enumerate(rows[:8] or [("Nothing yet", "")]):
+                y = 256 + row * 25
+                self._draw_text(label, (x + 18, y), font=small, color=muted, max_width=210)
+                self._draw_text(value, (x + 372 - small.size(value)[0], y), font=small)
 
-        self._draw_text("By theme", (left, top + 8), font=self.font)
-        top += 40
-        for theme, bucket in list((snap.get("by_theme") or {}).items())[:10]:
-            self._draw_text(f"{theme}: {bucket['solved']}/{bucket['attempts']} ({bucket['accuracy']*100:.0f}%)", (left, top), font=self.font_small, color=self._color("muted"))
-            top += 22
-        self._draw_text("By rating", (left + 420, 118 - self.scroll_y), font=self.font)
-        ry = 150 - self.scroll_y
-        for band, bucket in (snap.get("by_rating_band") or {}).items():
-            self._draw_text(f"{band}: {bucket['solved']}/{bucket['attempts']} ({bucket['accuracy']*100:.0f}%)", (left + 420, ry), font=self.font_small, color=self._color("muted"))
-            ry += 22
-
-        self._draw_text("Recent sessions", (left + 420, ry + 10), font=self.font)
-        ry += 42
-        for s in self.stats_sessions[:6]:
-            self._draw_text(f"#{s['session_id']} set {s['set_id']} acc {s['accuracy']*100:.0f}% solved {s['solved']}/{s['puzzles_attempted']}", (left + 420, ry), font=self.font_small, color=self._color("muted"))
-            ry += 22
-
-        # puzzle history selector
-        hy = max(top + 20, ry + 20)
-        self._draw_text("Puzzle history (click id)", (left, hy), font=self.font)
-        hy += 34
-        buttons = [Button("Back", (1120, 20, 100, 36), "back_home")]
-        # show practiced puzzles first
-        practiced = list(self.history_ids)
-        x = left
-        y = hy
-        for pid in practiced[:30]:
-            b = Button(pid, (x, y, 90, 28), f"history:{pid}")
-            buttons.append(b)
-            x += 96
-            if x > 1000:
-                x = left
-                y += 34
-        for b in buttons[1:]:
-            # draw small buttons manually
-            rect = pygame.Rect(b.rect)
-            pygame.draw.rect(self.screen, self._color("panel2"), rect, border_radius=5)
-            if self.history_puzzle and self.history_puzzle.get("puzzle_id") == b.action.split(":",1)[1]:
-                pygame.draw.rect(self.screen, self._color("accent"), rect, 2, border_radius=5)
-            self._draw_text(b.label, rect.center, font=self.font_small, center=True)
-        y += 50
+        self._draw_panel((40, 484, 1200, 292))
+        self._draw_text("Puzzle history", (58, 494))
+        back = Button("Back", (1130, 28, 110, 42), "back_home")
+        self._draw_button(back)
+        buttons = [back]
+        if not self.history_ids:
+            self._draw_text("Puzzles you attempt will show up here.", (58, 530), font=small, color=muted)
+        for index, pid in enumerate(self.history_ids[:24]):
+            button = Button(pid, (58 + (index % 12) * 97, 530 + (index // 12) * 38, 90, 32), f"history:{pid}")
+            self._draw_button(button)
+            if self.history_puzzle and self.history_puzzle["puzzle_id"] == pid:
+                pygame.draw.rect(self.screen, self._color("accent"), button.rect, 2, border_radius=8)
+            buttons.append(button)
         if self.history_puzzle and self.history_record:
-            self._draw_text(f"Puzzle {self.history_puzzle['puzzle_id']} rating {self.history_puzzle.get('rating')}", (left, y), font=self.font)
-            y += 28
             rec = self.history_record
-            self._draw_text(f"Attempts {rec['attempts']} solved {rec['solved']} accuracy {rec['accuracy']*100:.0f}%", (left, y), font=self.font_small, color=self._color("muted"))
-            y += 24
-            for item in rec.get("history", [])[-8:]:
-                self._draw_text(f"{item.get('occurred_at','')} solved={item.get('solved')} ms={item.get('duration_ms')} moves={' '.join(item.get('moves_played') or [])}", (left, y), font=self.font_small, color=self._color("muted"))
-                y += 22
-        # top back button
-        self._draw_button(buttons[0])
+            self._draw_text(
+                f"Puzzle {self.history_puzzle['puzzle_id']}  ·  Rating {self.history_puzzle.get('rating')}  ·  "
+                f"{rec['solved']} of {rec['attempts']} solved",
+                (58, 614),
+                font=small,
+            )
+            for row, item in enumerate(reversed(rec.get("history", [])[-5:])):
+                when = str(item.get("occurred_at", "")).replace("T", " ").rstrip("Z")
+                self._draw_text(
+                    f"{when}   {'Solved' if item.get('solved') else 'Failed'}   "
+                    f"{format_duration_ms(item.get('duration_ms'))}   {' '.join(item.get('moves_played') or [])}",
+                    (58, 642 + row * 25),
+                    font=small,
+                    color=muted,
+                    max_width=1160,
+                )
         self._draw_message()
         return buttons
 
     def _draw_message(self):
         if not self.message:
             return
-        color = {"error": self._color("err"), "success": self._color("ok"), "info": self._color("warn")}.get(self.message_kind, self._color("text"))
-        self._draw_text(self.message, (40, self.height - 34), font=self.font_small, color=color)
+        color = self._color({"error": "err", "success": "ok"}.get(self.message_kind, "warn"))
+        self._draw_text(self.message, (40, self.height - 34), font=self.font_small, color=color, max_width=1200)
 
     def _draw(self):
-        if self.screen_name == "home":
-            self._active_buttons = self._draw_home()
-            self._active_inputs = []
-        elif self.screen_name == "new":
-            inputs, buttons = self._draw_new()
-            self._active_buttons = buttons
-            self._active_inputs = inputs
-        elif self.screen_name == "solve":
-            self._active_buttons = self._draw_solve()
-            self._active_inputs = []
-        elif self.screen_name == "summary":
-            self._active_buttons = self._draw_summary()
-            self._active_inputs = []
-        elif self.screen_name == "stats":
-            self._active_buttons = self._draw_stats()
-            self._active_inputs = []
-        else:
-            self.screen.fill(self._color("bg"))
-            self._active_buttons = [Button("Home", (40, 40, 100, 40), "back_home")]
-            self._active_inputs = []
+        self._text_rects = {}
+        screens = {
+            "home": self._draw_home,
+            "new": self._draw_new,
+            "solve": self._draw_solve,
+            "summary": self._draw_summary,
+            "stats": self._draw_stats,
+        }
+        self._active_buttons = screens[self.screen_name]()
 
     # ---------------------- events ----------------------
-    def _handle_click(self, pos):
-        # form focus
-        for inp in getattr(self, "_active_inputs", []):
-            import pygame
+    def _handle_event(self, event) -> None:
+        import pygame
 
-            if pygame.Rect(inp.rect).collidepoint(pos):
-                self.form_focus = inp.name
+        if event.type == pygame.QUIT:
+            self.running = False
+        elif event.type == pygame.KEYDOWN:
+            self._handle_key(event)
+        elif event.type == pygame.TEXTINPUT:
+            self._handle_text(event.text)
+        elif event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 1:
+                self._handle_click(event.pos)
+            elif event.button in (4, 5):
+                self._handle_wheel(-1 if event.button == 4 else 1)
+        elif event.type == pygame.MOUSEBUTTONUP:
+            if event.button == 1:
+                self._handle_mouse_up(event.pos)
+        elif event.type == pygame.MOUSEMOTION:
+            self._handle_mouse_motion(event.pos)
+
+    def _handle_wheel(self, direction: int) -> None:
+        if self.screen_name == "new" and self.theme_dropdown.is_open:
+            self.theme_dropdown.scroll_by(direction * 3, DROPDOWN_ROWS)
+        elif self.screen_name == "home":
+            self.scroll_y = max(0, self.scroll_y + direction * 40)
+
+    def _text_index_at(self, name: str, x: int) -> int:
+        editor = self.editors[name]
+        rel_x = x - self._text_rects[name][0] - TEXT_PAD + editor.scroll_x
+        return cursor_index_for_x(editor.value, rel_x, lambda t: self.font_small.size(t)[0])
+
+    def _click_text_input(self, pos) -> bool:
+        import pygame
+
+        for name, rect in self._text_rects.items():
+            if self.theme_dropdown.is_open and name != "theme_search":
+                continue
+            if pygame.Rect(rect).collidepoint(pos):
+                extend = self.form_focus == name and bool(pygame.key.get_mods() & pygame.KMOD_SHIFT)
+                self._focus(name, select=False)
+                self.editors[name].move_to(self._text_index_at(name, pos[0]), extend)
+                self._text_drag = name
+                self._caret_reset = pygame.time.get_ticks()
+                return True
+        return False
+
+    def _handle_click(self, pos):
+        import pygame
+
+        if self.screen_name == "new":
+            if self._click_text_input(pos):
                 return
+            if self.theme_dropdown.is_open:
+                rects = self._dropdown_rects()
+                row = self._dropdown_row_at(pos)
+                if row is not None:
+                    self.theme_dropdown.highlight = row
+                    self.theme_dropdown.activate_highlight()
+                    self._sync_form()
+                elif pygame.Rect(rects["track"]).collidepoint(pos):
+                    self._dropdown_drag = True
+                    self._scroll_dropdown_to(pos[1])
+                elif not pygame.Rect(rects["popup"]).collidepoint(pos):
+                    self._close_dropdown()
+                return
+
         # promotion overlay
         if self.screen_name == "solve" and self.solve and self.solve.pending_promotion:
+            frm, to = self.solve.pending_promotion
+            self.solve.pending_promotion = None  # clicking outside cancels
             for piece, rect in self._promotion_rects().items():
-                import pygame
-
                 if pygame.Rect(rect).collidepoint(pos):
-                    frm, to = self.solve.pending_promotion
-                    move = chess.Move(frm, to, promotion=piece)
-                    self.solve.pending_promotion = None
-                    self.play_move(move)
-                    return
-            # click outside cancels
-            self.solve.pending_promotion = None
+                    self.play_move(chess.Move(frm, to, promotion=piece))
+                    break
             return
 
-        button = self._button_hit(getattr(self, "_active_buttons", []), pos)
+        button = self._button_hit(self._active_buttons, pos)
         if button:
             self._handle_action(button.action)
             return
+        if self.screen_name == "new":
+            self._focus(None)
 
         # board click
-        if self.screen_name == "solve" and self.solve and self.solve.puzzle and self.solve.state.get("board_fen"):
+        if self.screen_name == "solve" and self.solve and self.solve.puzzle and not self.solve.awaiting_next:
+            board = self.current_board()
             orientation = board_orientation_for_puzzle(self.solve.puzzle)
             square = square_from_mouse(pos, self._board_rect(), orientation)
-            if square is not None:
-                # begin drag selection
-                board = self.current_board()
-                if board:
-                    piece = board.piece_at(square)
-                    if piece and piece.color == board.turn:
-                        self.solve.drag_from = square
-                        self.solve.selected_square = square
-                        self.solve.drag_pos = pos
-                        return
-                self.try_select_or_move(square)
+            if board is None or square is None:
+                return
+            piece = board.piece_at(square)
+            if piece and piece.color == board.turn:
+                self.solve.drag_from = square
+                self.solve.selected_square = square
+                self.solve.drag_pos = pos
+                return
+            self.try_select_or_move(square)
 
     def _handle_mouse_motion(self, pos):
+        if self.screen_name == "new":
+            if self._text_drag in self._text_rects:
+                self.editors[self._text_drag].move_to(self._text_index_at(self._text_drag, pos[0]), True)
+            elif self._dropdown_drag:
+                self._scroll_dropdown_to(pos[1])
+            elif self.theme_dropdown.is_open:
+                row = self._dropdown_row_at(pos)
+                if row is not None:
+                    self.theme_dropdown.highlight = row
         if self.screen_name == "solve" and self.solve and self.solve.drag_from is not None:
             self.solve.drag_pos = pos
 
     def _handle_mouse_up(self, pos):
+        self._text_drag = None
+        self._dropdown_drag = False
         if self.screen_name != "solve" or self.solve is None or self.solve.drag_from is None:
             return
         board = self.current_board()
         puzzle = self.solve.puzzle
-        if not board or not puzzle:
-            self.solve.drag_from = None
-            self.solve.drag_pos = None
-            return
-        orientation = board_orientation_for_puzzle(puzzle)
-        target = square_from_mouse(pos, self._board_rect(), orientation)
         origin = self.solve.drag_from
         self.solve.drag_from = None
         self.solve.drag_pos = None
+        if not board or not puzzle:
+            return
+        target = square_from_mouse(pos, self._board_rect(), board_orientation_for_puzzle(puzzle))
         if target is None or target == origin:
             # treat as click selection
             return
-        # drag move
         candidates = [m for m in legal_moves_for_square(board, origin) if m.to_square == target]
         if not candidates:
             self.solve.selected_square = origin
             return
-        promotions = [m for m in candidates if m.promotion is not None]
-        if promotions:
+        if any(m.promotion is not None for m in candidates):
             self.solve.pending_promotion = (origin, target)
             self.solve.selected_square = origin
             return
         self.play_move(candidates[0])
 
+    def _handle_text(self, text: str) -> None:
+        editor = self.editors.get(self.form_focus or "")
+        if self.screen_name == "new" and editor:
+            import pygame
+
+            editor.insert(text)
+            self._caret_reset = pygame.time.get_ticks()
+            self._sync_form()
+
     def _handle_key(self, event):
         import pygame
 
-        if event.key == pygame.K_ESCAPE:
-            if self.screen_name == "new" or self.screen_name in ("stats", "summary") or self.screen_name == "solve":
-                self.screen_name = "home"
-            return
         if self.screen_name == "new":
-            if event.key == pygame.K_TAB:
-                names = [i.name for i in getattr(self, "_active_inputs", [])]
-                if not names:
-                    return
-                if self.form_focus not in names:
-                    self.form_focus = names[0]
-                else:
-                    idx = (names.index(self.form_focus) + 1) % len(names)
-                    self.form_focus = names[idx]
-                return
-            if event.key == pygame.K_RETURN:
-                self.create_collection()
-                return
-            if self.form_focus:
-                if event.key == pygame.K_BACKSPACE:
-                    self.new_form[self.form_focus] = self.new_form.get(self.form_focus, "")[:-1]
-                elif event.unicode and event.unicode.isprintable() and len(self.new_form.get(self.form_focus, "")) < 80:
-                    self.new_form[self.form_focus] = self.new_form.get(self.form_focus, "") + event.unicode
+            self._handle_form_key(event)
             return
-        if (
+        if event.key == pygame.K_ESCAPE:
+            if self.screen_name == "solve" and self.solve and self.solve.pending_promotion:
+                self.solve.pending_promotion = None
+            elif self.screen_name != "home":
+                self._handle_action("back_home")
+        elif (
             self.screen_name == "solve"
-            and event.key == pygame.K_RETURN
+            and event.key in (pygame.K_RETURN, pygame.K_KP_ENTER)
             and self.solve
             and (self.solve.awaiting_next or mastery.is_complete(self.solve.state))
         ):
             self.advance_after_attempt()
 
-    def _handle_action(self, action: str) -> None:
-        if action == "quit":
-            self.running = False
-        elif action == "new":
-            self.screen_name = "new"
-            self.set_message("")
-        elif action == "stats":
-            self.show_stats()
-        elif action == "back_home":
-            self.refresh_sets()
-            self.screen_name = "home"
-        elif action == "random_seed":
-            self.new_form["seed"] = str(random.randint(0, 999999))
-        elif action == "create_set":
+    def _handle_form_key(self, event) -> None:
+        import pygame
+
+        key, mods = event.key, event.mod
+        dropdown = self.theme_dropdown
+        enter = key in (pygame.K_RETURN, pygame.K_KP_ENTER)
+        if dropdown.is_open:
+            steps = {
+                pygame.K_UP: -1,
+                pygame.K_DOWN: 1,
+                pygame.K_PAGEUP: -DROPDOWN_ROWS,
+                pygame.K_PAGEDOWN: DROPDOWN_ROWS,
+            }
+            if key in (pygame.K_ESCAPE, pygame.K_TAB):
+                self._close_dropdown()
+                return
+            if key in steps:
+                dropdown.move_highlight(steps[key], DROPDOWN_ROWS)
+                return
+            if enter:
+                dropdown.activate_highlight()
+                self._sync_form()
+                return
+        elif key == pygame.K_ESCAPE:
+            self._handle_action("back_home")
+            return
+        elif key == pygame.K_TAB:
+            order = [*FORM_FIELDS, "themes"]
+            step = -1 if mods & pygame.KMOD_SHIFT else 1
+            if self.form_focus in order:
+                self._focus(order[(order.index(self.form_focus) + step) % len(order)])
+            else:
+                self._focus(order[0])
+            return
+        elif self.form_focus == "themes" and (enter or key in (pygame.K_SPACE, pygame.K_DOWN)):
+            self._open_dropdown()
+            # The Space that opened the list also arrives as text input; drop it.
+            pygame.event.clear(pygame.TEXTINPUT)
+            return
+        elif enter:
             self.create_collection()
-        elif action == "next":
+            return
+
+        editor = self.editors.get(self.form_focus or "")
+        if editor is None:
+            return
+        shift = bool(mods & pygame.KMOD_SHIFT)
+        # AltGr reports as Ctrl+Alt on Windows and must keep typing characters.
+        ctrl = bool(mods & (pygame.KMOD_CTRL | pygame.KMOD_META)) and not mods & pygame.KMOD_ALT
+        if key == pygame.K_BACKSPACE:
+            editor.backspace(word=ctrl)
+        elif key == pygame.K_DELETE:
+            editor.delete(word=ctrl)
+        elif key == pygame.K_LEFT:
+            editor.move_left(shift, word=ctrl)
+        elif key == pygame.K_RIGHT:
+            editor.move_right(shift, word=ctrl)
+        elif key == pygame.K_HOME:
+            editor.move_home(shift)
+        elif key == pygame.K_END:
+            editor.move_end(shift)
+        elif ctrl and key == pygame.K_a:
+            editor.select_all()
+        elif ctrl and key in (pygame.K_c, pygame.K_x):
+            if editor.has_selection():
+                copied = clipboard_put(editor.selected_text())
+                if key == pygame.K_x and copied:
+                    editor.backspace()
+        elif ctrl and key == pygame.K_v:
+            editor.insert(clipboard_get())
+        else:
+            return
+        self._caret_reset = pygame.time.get_ticks()
+        self._sync_form()
+
+    def _handle_action(self, action: str) -> None:
+        name, _, arg = action.partition(":")
+        if name == "quit":
+            self.running = False
+        elif name == "new":
+            self._open_new_form()
+        elif name == "stats":
+            self.show_stats()
+        elif name == "back_home":
+            self.refresh_sets()
+            self.set_message("")
+            self.screen_name = "home"
+        elif name == "random_seed":
+            self.editors["seed"].set_value(str(random.randint(0, 999999)))
+            self._sync_form()
+        elif name == "create_set":
+            self.create_collection()
+        elif name == "theme_dropdown":
+            self._open_dropdown()
+        elif name == "theme_remove":
+            self.theme_dropdown.remove(arg)
+            self._sync_form()
+        elif name == "theme_clear":
+            self.theme_dropdown.clear()
+            self._sync_form()
+        elif name == "next":
             self.advance_after_attempt()
-        elif action.startswith("select:"):
-            self.selected_set_id = int(action.split(":", 1)[1])
-        elif action.startswith("open:"):
-            self.open_set(int(action.split(":", 1)[1]))
-        elif action.startswith("restart:"):
-            self.restart_set(int(action.split(":", 1)[1]))
-        elif action.startswith("history:"):
-            self.load_history(action.split(":", 1)[1])
+        elif name == "select":
+            self.selected_set_id = int(arg)
+        elif name == "open":
+            self.open_set(int(arg))
+        elif name == "restart":
+            self.restart_set(int(arg))
+        elif name == "history":
+            self.load_history(arg)
+
+
+def ui_font(size: int, *, bold: bool = False) -> Any:
+    import pygame
+
+    path = pygame.font.match_font("segoeui", bold=bold)
+    if path and Path(path).name.lower() == "segoeuil.ttf":
+        # pygame can resolve "segoeui" to the thin Light face; prefer Regular beside it.
+        regular = Path(path).with_name("segoeui.ttf")
+        path = str(regular) if regular.is_file() else path
+    return pygame.font.Font(path, size) if path else pygame.font.SysFont("arial", size, bold=bold)
+
+
+def clipboard_get() -> str:
+    """Return clipboard text, or an empty string when unavailable."""
+    import pygame
+
+    try:
+        if hasattr(pygame.scrap, "get_text"):  # pygame-ce
+            return pygame.scrap.get_text()
+        if not pygame.scrap.get_init():
+            pygame.scrap.init()
+        raw = pygame.scrap.get(pygame.SCRAP_TEXT)
+        return raw.decode("utf-8", "ignore").rstrip("\0") if raw else ""
+    except pygame.error as exc:
+        logger.warning("Clipboard read failed: %s", exc)
+        return ""
+
+
+def clipboard_put(text: str) -> bool:
+    import pygame
+
+    try:
+        if hasattr(pygame.scrap, "put_text"):  # pygame-ce
+            pygame.scrap.put_text(text)
+        else:
+            if not pygame.scrap.get_init():
+                pygame.scrap.init()
+            pygame.scrap.put(pygame.SCRAP_TEXT, text.encode("utf-8"))
+    except pygame.error as exc:
+        logger.warning("Clipboard write failed: %s", exc)
+        return False
+    return True
 
 
 def missing_pygame_message() -> str:
@@ -1399,8 +1839,3 @@ def run(db_path: Path | None = None) -> int:
         return 1
     app = DesktopApp(db_path=db_path)
     return app.run()
-
-
-
-
-
