@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import random
 import re
+import sqlite3
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
@@ -36,6 +37,7 @@ ALL_PUZZLES_COUNT = 10**6
 FORM_FIELDS = ("name", "count", "mastery_target", "rating_min", "rating_max", "seed")
 KEY_REPEAT_MS = (380, 32)  # delay before repeating, then interval
 TEXT_PAD = 12
+DELETE_DIALOG = (380, 290, 520, 232)
 DROPDOWN_FIELD = (676, 158, 540, 42)
 DROPDOWN_ROWS = 12
 DROPDOWN_ROW_H = 34
@@ -54,6 +56,8 @@ COLORS = {
     "ok": (96, 200, 130),
     "err": (240, 120, 120),
     "warn": (240, 200, 90),
+    "danger": (178, 58, 58),
+    "danger_hover": (204, 74, 74),
     "light": (240, 217, 181),
     "dark": (181, 136, 99),
 }
@@ -285,6 +289,7 @@ class Button:
     action: str
     enabled: bool = True
     primary: bool = False
+    danger: bool = False
 
 
 @dataclass
@@ -343,6 +348,7 @@ class DesktopApp:
         self._dropdown_drag = False
         self._caret_reset = 0
         self._active_buttons: list[Button] = []
+        self.pending_delete: dict[str, Any] | None = None
         self.solve: SolveState | None = None
         self.summary: dict[str, Any] | None = None
         self.stats_snapshot: dict[str, Any] | None = None
@@ -756,6 +762,9 @@ class DesktopApp:
         hover = button.enabled and rect.collidepoint(pygame.mouse.get_pos())
         if not button.enabled:
             fill, text_color = self._color("panel2"), self._color("muted")
+        elif button.danger:
+            fill = self._color("danger_hover") if hover else self._color("danger")
+            text_color = (255, 255, 255)
         elif button.primary:
             fill = self._color("accent_hover") if hover else self._color("accent")
             text_color = (255, 255, 255)
@@ -838,7 +847,7 @@ class DesktopApp:
             themes = ", ".join(theme_label(t) for t in spec.get("themes_any") or []) or "Any theme"
             low, high = spec.get("rating_min"), spec.get("rating_max")
             rating = "Any rating" if low is None and high is None else f"Rating {low or 0}-{high or 'max'}"
-            text_w = 830
+            text_w = 770
             self._draw_text(spec["name"], (rect.x + 18, rect.y + 8), max_width=text_w)
             self._draw_text(
                 f"{spec['count']} puzzles  ·  {rating}  ·  {themes}",
@@ -861,8 +870,9 @@ class DesktopApp:
                 color=self._color("muted"),
             )
             row_buttons = [
-                Button("Continue", (rect.right - 276, rect.y + 21, 130, 42), f"open:{spec['set_id']}", primary=True),
-                Button("Run again", (rect.right - 136, rect.y + 21, 120, 42), f"restart:{spec['set_id']}"),
+                Button("Continue", (rect.right - 376, rect.y + 21, 130, 42), f"open:{spec['set_id']}", primary=True),
+                Button("Run again", (rect.right - 236, rect.y + 21, 120, 42), f"restart:{spec['set_id']}"),
+                Button("Delete", (rect.right - 106, rect.y + 21, 90, 42), f"delete:{spec['set_id']}"),
             ]
             for button in row_buttons:
                 self._draw_button(button)
@@ -891,6 +901,49 @@ class DesktopApp:
         pygame.draw.rect(
             self.screen, self._color("muted"), (track.x, thumb_y, track.width, thumb_h), border_radius=3
         )
+
+    def _draw_delete_dialog(self) -> list[Button]:
+        import pygame
+
+        overlay = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 150))
+        self.screen.blit(overlay, (0, 0))
+        x, y, w, h = DELETE_DIALOG
+        self._draw_panel(DELETE_DIALOG, self._color("panel2"))
+        self._draw_text("Delete collection?", (x + 24, y + 18), font=self.font_mid)
+        self._draw_text(self.pending_delete["name"], (x + 24, y + 62), max_width=w - 48)
+        self._draw_wrapped(
+            "Its progress, sessions and attempts are deleted too, and no longer count "
+            "in your stats. This cannot be undone.",
+            (x + 24, y + 98),
+            w - 48,
+            self.font_small,
+            self._color("muted"),
+        )
+        buttons = [
+            Button("Cancel", (x + w - 254, y + h - 66, 110, 44), "cancel_delete"),
+            Button("Delete", (x + w - 134, y + h - 66, 110, 44), "confirm_delete", danger=True),
+        ]
+        for button in buttons:
+            self._draw_button(button)
+        return buttons
+
+    def _delete_pending_set(self) -> None:
+        spec, self.pending_delete = self.pending_delete, None
+        if spec is None:
+            return
+        try:
+            self.db.delete_set(spec["set_id"])
+        except sqlite3.Error as exc:
+            logger.exception("Deleting set %s failed", spec["set_id"])
+            self.set_message(f"Could not delete the collection: {exc}", "error")
+            return
+        if self.solve and self.solve.set_id == spec["set_id"]:
+            self.solve = None
+        if self.selected_set_id == spec["set_id"]:
+            self.selected_set_id = None
+        self.refresh_sets()
+        self.set_message(f"Deleted collection '{spec['name']}'.", "success")
 
     # ---------------------- new collection form ----------------------
     def _open_new_form(self) -> None:
@@ -1488,6 +1541,9 @@ class DesktopApp:
             "stats": self._draw_stats,
         }
         self._active_buttons = screens[self.screen_name]()
+        if self.pending_delete:
+            # The dialog is modal: only its buttons stay active.
+            self._active_buttons = self._draw_delete_dialog()
 
     # ---------------------- events ----------------------
     def _handle_event(self, event) -> None:
@@ -1538,6 +1594,14 @@ class DesktopApp:
 
     def _handle_click(self, pos):
         import pygame
+
+        if self.pending_delete:
+            button = self._button_hit(self._active_buttons, pos)
+            if button:
+                self._handle_action(button.action)
+            elif not pygame.Rect(DELETE_DIALOG).collidepoint(pos):
+                self.pending_delete = None
+            return
 
         if self.screen_name == "new":
             if self._click_text_input(pos):
@@ -1639,6 +1703,10 @@ class DesktopApp:
     def _handle_key(self, event):
         import pygame
 
+        if self.pending_delete:
+            if event.key == pygame.K_ESCAPE:
+                self.pending_delete = None
+            return
         if self.screen_name == "new":
             self._handle_form_key(event)
             return
@@ -1763,6 +1831,12 @@ class DesktopApp:
             self.open_set(int(arg))
         elif name == "restart":
             self.restart_set(int(arg))
+        elif name == "delete":
+            self.pending_delete = self.db.get_set(int(arg))
+        elif name == "cancel_delete":
+            self.pending_delete = None
+        elif name == "confirm_delete":
+            self._delete_pending_set()
         elif name == "history":
             self.load_history(arg)
 

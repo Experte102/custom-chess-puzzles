@@ -177,3 +177,9 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: task 019 / M6.3, M6.5, branch `task/019-larger-bundle`, worktree `wt-task019`
 - Message: Bundle rebuilt to 50,000 puzzles after fixing hash sampling in `curate_puzzles.py`. `Database.initialize()` now adds puzzles from a changed bundle to existing databases.
 - Action/Decision: New `set_puzzles` table pins the puzzles of sets that existed before an upgrade; `PRAGMA user_version` is reserved for the bundle checksum.
+
+## 2026. 12. 28. 18:42 - [020] -> [all] - delete collections (task 020)
+- Status: Resolved
+- Context: task 020 / M6.3, branch `task/020-delete-collection`, worktree `wt-task020`
+- Message: Collections can be deleted from the desktop collections screen after confirming.
+- Action/Decision: New repository method `delete_set(set_id)`; it also removes the set's progress, attempts, sessions, and pinned puzzles. pytest 122 passed.

@@ -232,3 +232,32 @@ def test_dropdown_keyboard_scroll_stays_in_view():
 def test_fit_text_adds_ellipsis():
     assert fit_text("short", 10, len) == "short"
     assert fit_text("much too long", 6, len) == "much…"
+
+
+def test_delete_collection_asks_then_removes_only_that_set(app):
+    for _ in range(2):
+        start_set(app)
+        app.play_move(wrong_move(app))
+    kept, doomed = (entry["spec"]["set_id"] for entry in app.sets)
+    key(app, pygame.K_ESCAPE)
+
+    click_button(app, f"delete:{doomed}")
+    key(app, pygame.K_ESCAPE)
+    assert app.pending_delete is None
+    click_button(app, f"delete:{doomed}")
+    click_button(app, "cancel_delete")
+    click_button(app, f"delete:{doomed}")
+    click(app, (5, 5))
+    assert app.pending_delete is None
+    assert len(app.sets) == 2
+
+    click_button(app, f"delete:{doomed}")
+    click_button(app, "confirm_delete")
+    assert [entry["spec"]["set_id"] for entry in app.sets] == [kept]
+    assert app.selected_set_id == kept
+    connection = app.db._require_connection()
+    for table in ("attempts", "sessions", "progress"):
+        owners = {row[0] for row in connection.execute(f"SELECT set_id FROM {table}")}
+        assert owners == {kept}, table
+    assert connection.execute("SELECT COUNT(*) FROM session_state").fetchone()[0] == 1
+    assert app.db.find_puzzles({"count": 1, "seed": 0})
