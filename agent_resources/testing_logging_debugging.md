@@ -53,7 +53,7 @@ python -m pip install -e ".[build]"
 python scripts/build_release.py
 ```
 
-It writes an archive to `dist/release`, extracts it to a temporary folder, runs the packaged `--smoke`, and prints `RELEASE OK`. `.github/workflows/release.yml` does this for every system.
+It writes an archive and installer to `dist/release` (the Windows installer is skipped without Inno Setup 6), extracts it to a temporary folder, runs the packaged `--smoke`, and prints `RELEASE OK`. `.github/workflows/release.yml` does this for every system and also installs, starts, and removes the Windows and Linux packages.
 
 ### Known pitfalls (diagnosed 2026-12-28)
 

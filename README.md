@@ -13,7 +13,11 @@ No puzzle generation, no downloads, no account setup: start the app and solve.
 - Readable board with local piece sprites, played from your side of the board, with coordinates, previous-move/check highlights, legal-move hints, a SAN move list, and automatic opponent replies.
 - Click a piece or drag it to a highlighted destination; promotions offer a local chooser, and SAN/UCI text entry remains available.
 
-## Quick start (Windows)
+## Download
+
+Get the installer for Windows, macOS, or Linux from the [latest release](https://github.com/RedBlue-Games/custom-chess-puzzles/releases/latest). No Python needed.
+
+## Run from source (Windows)
 
 ```powershell
 python -m venv .venv
@@ -29,7 +33,7 @@ Legacy web UI (still available): `.\.venv\Scripts\python -m chess_puzzles.web` t
 
 ### Building a release
 
-`python -m pip install -e ".[build]"`, then `python scripts/build_release.py`, creates a standalone archive for the current system in `dist/release`. On GitHub, pushing a tag that matches the version in `pyproject.toml` (for example `v0.1.0`) builds Windows, Linux, and macOS archives and creates a draft release to review and publish.
+`python -m pip install -e ".[build]"`, then `python scripts/build_release.py`, creates the archive and installer for the current system in `dist/release` (the Windows installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)). On GitHub, pushing a tag that matches the version in `pyproject.toml` (for example `v0.1.0`) builds and tests the Windows, Linux, and macOS installers and creates a draft release to review and publish.
 
 ### Engine analysis (optional)
 
