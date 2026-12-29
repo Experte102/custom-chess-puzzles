@@ -1,7 +1,7 @@
 # Release builds for Windows, Linux and macOS
 
 - Created at: 2026. 12. 29.
-- Status: In progress
+- Status: Finished
 - Updated at: 2026. 12. 29.
 
 ## Short description
@@ -35,3 +35,4 @@ Adds **M6.7** to [M6_desktop_app.md](../milestones/M6_desktop_app.md).
 
 - 2026. 12. 29. [Status, Backlog -> In progress] Created from user request.
 - 2026. 12. 29. [Comment] Windows archive (22 MB) built locally; the extracted exe opened a real window in 1.8 s and finished the first import in 9.9 s. All tests and ruff pass. Linux and macOS builds have not run yet; they need the workflow on GitHub.
+- 2026. 12. 29. [Status, In progress -> Finished] The `v0.1.0` tag built and checked all four systems on GitHub and created the draft release.
