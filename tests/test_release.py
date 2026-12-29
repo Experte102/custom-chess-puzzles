@@ -33,7 +33,7 @@ def test_packaged_linux_app_hides_its_libraries_from_the_engine(frozen, monkeypa
     monkeypatch.delenv("LD_LIBRARY_PATH_ORIG", raising=False)
     if original:
         monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", original)
-    assert engine.engine_environment().get("LD_LIBRARY_PATH") == original
+    assert engine.system_environment().get("LD_LIBRARY_PATH") == original
 
 
 def test_first_import_reports_progress(tmp_path, monkeypatch):

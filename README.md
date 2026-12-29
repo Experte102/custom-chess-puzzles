@@ -11,6 +11,7 @@ No puzzle generation, no downloads, no account setup: start the app and solve.
 - Mastery loop: correct solves build a streak; a mistake resets it and requeues the puzzle.
 - Stats: per-puzzle history and accuracy, session summaries, theme/rating breakdown, streaks, and personal bests; reachable from the navigation with a bounded, filterable puzzle list.
 - Readable board with local piece sprites, played from your side of the board, with coordinates, previous-move/check highlights, legal-move hints, a SAN move list, and automatic opponent replies.
+- **Send feedback** and **Report puzzle** open a pre-filled GitHub issue in your browser; nothing is sent until you submit it.
 - Click a piece or drag it to a highlighted destination; promotions offer a local chooser, and SAN/UCI text entry remains available.
 
 ## Download
@@ -33,7 +34,7 @@ Legacy web UI (still available): `.\.venv\Scripts\python -m chess_puzzles.web` t
 
 ### Building a release
 
-`python -m pip install -e ".[build]"`, then `python scripts/build_release.py`, creates the archive and installer for the current system in `dist/release` (the Windows installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)). On GitHub, pushing a tag that matches the version in `pyproject.toml` (for example `v0.1.0`) builds and tests the Windows, Linux, and macOS installers and creates a draft release to review and publish.
+`python -m pip install -e ".[build]"`, then `python scripts/build_release.py`, creates the archive and installer for the current system in `dist/release` (the Windows installer needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)). On GitHub, pushing a tag that matches the version in `pyproject.toml` and `src/chess_puzzles/__init__.py` (for example `v0.1.0`) builds and tests the Windows, Linux, and macOS installers and creates a draft release to review and publish.
 
 ### Engine analysis (optional)
 

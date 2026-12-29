@@ -1,0 +1,26 @@
+# The app fills in "version" and "system"; keep these ids in sync with desktop/feedback.py.
+name: Feedback
+description: Report a problem or suggest an idea
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is this about?
+      options: [A problem, An idea, Something else]
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: For a problem, say what you did, what happened, and what you expected. You can paste screenshots here.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+  - type: input
+    id: system
+    attributes:
+      label: System

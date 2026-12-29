@@ -40,11 +40,11 @@ def find_engine() -> Path | None:
     return Path(on_path) if on_path else None
 
 
-def engine_environment() -> dict[str, str]:
-    """Return the environment for the engine process.
+def system_environment() -> dict[str, str]:
+    """Return the environment for programs outside the app, such as the engine.
 
-    A packaged Linux app points LD_LIBRARY_PATH at its own libraries, which a
-    separately installed engine must not load.
+    A packaged Linux app points LD_LIBRARY_PATH at its own libraries, which
+    other programs must not load.
     """
     env = dict(os.environ)
     if getattr(sys, "frozen", False) and sys.platform.startswith("linux"):
@@ -131,7 +131,7 @@ class EngineAnalyzer:
             self.command,
             timeout=30,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            env=engine_environment(),
+            env=system_environment(),
         )
         # Leave most of the machine free; analysis is background work.
         wanted = {"Threads": max(1, (os.cpu_count() or 2) // 4), "Hash": 128}

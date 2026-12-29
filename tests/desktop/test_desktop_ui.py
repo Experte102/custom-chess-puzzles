@@ -12,6 +12,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 pygame = pytest.importorskip("pygame")
 
 from chess_puzzles.core import validation
+from chess_puzzles.desktop import app as desktop_app
 from chess_puzzles.desktop.analysis import AnalysisState
 from chess_puzzles.desktop.app import (
     DROPDOWN_FIELD,
@@ -344,3 +345,28 @@ def test_analysis_promotion_choice(app):
     assert app.analysis.pending_promotion == (chess.A7, chess.A8)
     click(app, pygame.Rect(app._promotion_rects()[chess.KNIGHT]).center)
     assert app.analysis.last_move == chess.Move.from_uci("a7a8n")
+
+
+def test_feedback_buttons_open_prefilled_issues(app, monkeypatch):
+    opened = []
+    monkeypatch.setattr(desktop_app, "open_url", lambda url: opened.append(url) or True)
+    click_button(app, "feedback")
+    start_set(app)
+    assert "report_puzzle" not in [b.action for b in app._active_buttons]
+    puzzle_id, move = app.solve.puzzle["puzzle_id"], wrong_move(app)
+    app.play_move(move)
+    app._draw()
+    click_button(app, "report_puzzle")
+    assert "template=feedback.yml" in opened[0]
+    assert puzzle_id in opened[1]
+    assert app.solve.state["attempts"][-1]["moves_played"][-1] in opened[1]
+    assert app.solve.awaiting_next
+
+
+def test_feedback_link_is_copied_when_the_browser_fails(app, monkeypatch):
+    copied = []
+    monkeypatch.setattr(desktop_app, "open_url", lambda url: False)
+    monkeypatch.setattr(desktop_app, "clipboard_put", copied.append)
+    click_button(app, "feedback")
+    assert "template=feedback.yml" in copied[0]
+    assert app.message_kind == "error"

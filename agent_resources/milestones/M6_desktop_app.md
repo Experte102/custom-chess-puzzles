@@ -21,6 +21,8 @@ This is a living guideline, not a contract. Requirements may change; update this
   - Acceptance: analysis never changes training data; the UI stays responsive; the app works without an engine; tests need no installed engine.
 - **M6.7 — Packaged releases.** The desktop app can be distributed for Windows, Linux, and macOS without a Python installation, using installers that add a menu entry.
   - Acceptance: every archive passes `--smoke` after extraction and includes a README and third-party licenses.
+- **M6.8 — Feedback.** Users can report problems, ideas, and puzzles through pre-filled GitHub issues.
+  - Acceptance: the app sends nothing by itself; the user reviews and submits the issue in the browser.
 
 ## Related tasks
 
@@ -36,6 +38,7 @@ This is a living guideline, not a contract. Requirements may change; update this
 - [022_engine_analysis.md](../tasks/022_engine_analysis.md) — M6.6 engine analysis.
 - [023_release_builds.md](../tasks/023_release_builds.md) — M6.7 packaged releases.
 - [024_installers.md](../tasks/024_installers.md) — M6.7 installers with menu entries.
+- [025_github_feedback.md](../tasks/025_github_feedback.md) — M6.8 feedback through GitHub issues.
 
 ## Out of scope
 
@@ -54,3 +57,4 @@ This is a living guideline, not a contract. Requirements may change; update this
 - 2026. 12. 28. — Version 7 (task 022): added M6.6 engine analysis on user request (previously out of scope).
 - 2026. 12. 29. — Version 8 (task 023): added M6.7 packaged releases on user request.
 - 2026. 12. 29. — Version 9 (task 024): M6.7 includes installers.
+- 2026. 12. 29. — Version 10 (task 025): added M6.8 feedback on user request.
