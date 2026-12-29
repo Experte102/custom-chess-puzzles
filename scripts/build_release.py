@@ -1,8 +1,8 @@
-"""Build, archive and check the desktop app for the current operating system.
+"""Build the desktop app, its archive and its installer for the current operating system.
 
 PyInstaller cannot cross-compile, so each system builds its own archive; see
 ``.github/workflows/release.yml``. Install the tools with ``pip install -e ".[build]"``
-in a dedicated environment. Output goes to ``dist/release``.
+in a dedicated environment. The Windows installer also needs Inno Setup 6. Output goes to ``dist/release``.
 """
 
 from __future__ import annotations
@@ -76,9 +76,14 @@ def copy_licenses(target: Path) -> None:
 
 def make_archive(folder: Path) -> Path:
     if sys.platform == "darwin":
-        # ditto keeps the symlinks and signature inside the .app intact.
-        archive = folder.with_name(f"{folder.name}.zip")
-        subprocess.run(["ditto", "-c", "-k", "--keepParent", folder, archive], check=True)
+        # Dragging the app onto the Applications link installs it.
+        (folder / "Applications").symlink_to("/Applications")
+        archive = folder.with_name(f"{folder.name}.dmg")
+        subprocess.run(
+            ["hdiutil", "create", "-volname", "Chess Puzzles", "-srcfolder", folder]
+            + ["-format", "UDZO", archive],
+            check=True,
+        )
         return archive
     kind = "zip" if sys.platform == "win32" else "gztar"
     return Path(shutil.make_archive(str(folder), kind, folder.parent, folder.name))
@@ -88,7 +93,17 @@ def check_archive(archive: Path) -> None:
     """Extract the finished archive elsewhere and run its smoke check."""
     with tempfile.TemporaryDirectory() as temp:
         if sys.platform == "darwin":
-            subprocess.run(["ditto", "-x", "-k", archive, temp], check=True)
+            mount = Path(temp) / "mount"
+            (Path(temp) / "app").mkdir()
+            attach = ["hdiutil", "attach", "-nobrowse", "-readonly", "-mountpoint", mount, archive]
+            subprocess.run(attach, check=True)
+            try:
+                subprocess.run(
+                    ["ditto", mount / f"{APP}.app", Path(temp) / "app" / f"{APP}.app"], check=True
+                )
+            finally:
+                subprocess.run(["hdiutil", "detach", "-force", mount], check=True)
+                mount.rmdir()
         elif sys.platform == "win32":
             shutil.unpack_archive(archive, temp)
         else:
@@ -100,6 +115,77 @@ def check_archive(archive: Path) -> None:
         }.get(sys.platform, folder / APP)
         env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
         subprocess.run([program, "--smoke"], cwd=temp, env=env, check=True, timeout=300)
+
+
+def find_inno_setup() -> str | None:
+    on_path = shutil.which("ISCC")
+    default = Path(os.environ.get("ProgramFiles(x86)", "")) / "Inno Setup 6" / "ISCC.exe"
+    return on_path or (str(default) if default.is_file() else None)
+
+
+def make_windows_installer(folder: Path, version: str, icon: Path) -> Path | None:
+    from PIL import Image
+
+    compiler = find_inno_setup()
+    if compiler is None:
+        if os.environ.get("CI"):
+            raise SystemExit("Inno Setup 6 is required to build the Windows installer")
+        print("Skipping the Windows installer: Inno Setup 6 is not installed")
+        return None
+    ico = icon.with_suffix(".ico")
+    with Image.open(icon) as image:
+        image.save(ico, sizes=[(size, size) for size in (16, 24, 32, 48, 64, 128, 256)])
+    name = f"{folder.name}-setup"
+    values = {
+        "Version": version,
+        "Icon": ico,
+        "Source": folder,
+        "Output": folder.parent,
+        "Name": name,
+    }
+    subprocess.run(
+        [compiler, "/Qp"]
+        + [f"/D{key}={value}" for key, value in values.items()]
+        + [REPO_ROOT / "release" / "windows.iss"],
+        check=True,
+    )
+    return folder.parent / f"{name}.exe"
+
+
+def make_deb(folder: Path, version: str, icon: Path, work: Path) -> Path:
+    from PIL import Image
+
+    root = work / "deb"
+    shutil.copytree(folder, root / "opt" / "chess-puzzles", symlinks=True)
+    for path in ("DEBIAN", "usr/bin", "usr/share/applications"):
+        (root / path).mkdir(parents=True)
+    (root / "usr/bin/chess-puzzles").symlink_to(f"/opt/chess-puzzles/{APP}")
+    shutil.copy(REPO_ROOT / "release" / "chess-puzzles.desktop", root / "usr/share/applications")
+    for size in (48, 128, 256, 512):
+        target = root / f"usr/share/icons/hicolor/{size}x{size}/apps/chess-puzzles.png"
+        target.parent.mkdir(parents=True)
+        with Image.open(icon) as image:
+            image.resize((size, size), Image.Resampling.LANCZOS).save(target)
+    machine = {"x64": "amd64"}.get(folder.name.rsplit("-", 1)[1], "arm64")
+    installed = sum(path.lstat().st_size for path in root.rglob("*") if path.is_file())
+    libc = platform.libc_ver()[1]
+    (root / "DEBIAN" / "control").write_text(
+        "Package: chess-puzzles\n"
+        f"Version: {version}\n"
+        f"Architecture: {machine}\n"
+        "Section: games\n"
+        "Priority: optional\n"
+        f"Installed-Size: {installed // 1024}\n"
+        f"Depends: libc6 (>= {libc})\n"
+        "Maintainer: RedBlue-Games <noreply@chess-puzzles.invalid>\n"
+        "Homepage: https://github.com/RedBlue-Games/custom-chess-puzzles\n"
+        "Description: Offline chess tactics trainer\n"
+        " Repeat collections of chess puzzles until every one is solved.\n",
+        encoding="utf-8",
+    )
+    package = folder.with_name(f"{folder.name}.deb")
+    subprocess.run(["dpkg-deb", "--root-owner-group", "--build", root, package], check=True)
+    return package
 
 
 def main() -> int:
@@ -137,8 +223,14 @@ def main() -> int:
 
     archive = make_archive(folder)
     check_archive(archive)
+    installer = None
+    if sys.platform == "win32":
+        installer = make_windows_installer(folder, version, icon)
+    elif sys.platform == "linux":
+        installer = make_deb(folder, version, icon, work)
     shutil.rmtree(folder)
-    print(f"RELEASE OK: {archive} ({archive.stat().st_size / 1e6:.0f} MB)")
+    for path in filter(None, (archive, installer)):
+        print(f"RELEASE OK: {path} ({path.stat().st_size / 1e6:.0f} MB)")
     return 0
 
 

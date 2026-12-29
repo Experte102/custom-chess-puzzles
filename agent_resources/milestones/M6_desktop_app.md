@@ -19,7 +19,7 @@ This is a living guideline, not a contract. Requirements may change; update this
   - Acceptance: `python -m pytest` and `python -m ruff check .` pass; docs updated.
 - **M6.6 — Engine analysis.** After an attempt, the user can analyse the puzzle with a local UCI engine: step through the solution or their own moves, try moves for either side, and see an evaluation bar, top lines, and best-move arrow.
   - Acceptance: analysis never changes training data; the UI stays responsive; the app works without an engine; tests need no installed engine.
-- **M6.7 — Packaged releases.** The desktop app can be distributed for Windows, Linux, and macOS without a Python installation.
+- **M6.7 — Packaged releases.** The desktop app can be distributed for Windows, Linux, and macOS without a Python installation, using installers that add a menu entry.
   - Acceptance: every archive passes `--smoke` after extraction and includes a README and third-party licenses.
 
 ## Related tasks
@@ -35,6 +35,7 @@ This is a living guideline, not a contract. Requirements may change; update this
 - [021_confirm_restart.md](../tasks/021_confirm_restart.md) — M6.3 confirm before restarting a collection.
 - [022_engine_analysis.md](../tasks/022_engine_analysis.md) — M6.6 engine analysis.
 - [023_release_builds.md](../tasks/023_release_builds.md) — M6.7 packaged releases.
+- [024_installers.md](../tasks/024_installers.md) — M6.7 installers with menu entries.
 
 ## Out of scope
 
@@ -52,3 +53,4 @@ This is a living guideline, not a contract. Requirements may change; update this
 - 2026. 12. 28. — Version 6 (task 021): restarting a collection that has attempts asks for confirmation.
 - 2026. 12. 28. — Version 7 (task 022): added M6.6 engine analysis on user request (previously out of scope).
 - 2026. 12. 29. — Version 8 (task 023): added M6.7 packaged releases on user request.
+- 2026. 12. 29. — Version 9 (task 024): M6.7 includes installers.

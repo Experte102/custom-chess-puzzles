@@ -2,16 +2,16 @@ Chess Puzzles {version}
 =======================
 
 Train tactics by repeating a collection of puzzles until you know them.
-No installation or internet connection is needed. Extract the whole archive
-first and keep its files together.
+No internet connection is needed. If you downloaded a .zip or .tar.gz, extract
+all of it first and keep its files together.
 
 Start the app
 -------------
-Windows  Open ChessPuzzles.exe. If Windows shows "Windows protected your PC",
+Windows  Open Chess Puzzles from the Start menu, or ChessPuzzles.exe. If Windows shows "Windows protected your PC",
          choose More info, then Run anyway.
-macOS    Move ChessPuzzles.app to Applications and open it. If macOS blocks it,
+macOS    Drag ChessPuzzles to Applications and open it there. If macOS blocks it,
          go to System Settings > Privacy & Security and choose Open Anyway.
-Linux    Run ./ChessPuzzles
+Linux    Open Chess Puzzles from the app menu, or run ./ChessPuzzles
 
 These warnings appear because the app is not signed with a paid developer
 certificate. The first start takes a little longer while puzzles are prepared.
@@ -19,7 +19,7 @@ certificate. The first start takes a little longer while puzzles are prepared.
 Your progress
 -------------
 Collections and results are stored in the .chess_puzzles folder in your home
-folder. To update, replace the app; your progress stays.
+folder. Updating or removing the app keeps your progress.
 
 Engine analysis (optional)
 --------------------------

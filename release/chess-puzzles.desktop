@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Chess Puzzles
+Comment=Train chess tactics with repeated puzzle collections
+Exec=chess-puzzles
+Icon=chess-puzzles
+Terminal=false
+Categories=Game;BoardGame;
+StartupWMClass=ChessPuzzles
