@@ -5,6 +5,8 @@ Train chess tactics by repeating puzzle collections until you know them. Include
 - **Full screen** with F11, Alt+Enter, or the button at the top right. The window can also be resized freely.
 - **Clearer progress:** the bar grows with every correct solve, and its total no longer changes during a run.
 - **Recent and missed puzzles** appear as small boards that you can open and analyse again.
+- **Update notice:** the app tells you when a new version is out. You can turn this off on the first screen.
+- **Safer progress:** a new version backs up your progress before it first uses it.
 - Themes stay hidden until you have tried a puzzle, because they give the idea away.
 - Starting a collection over keeps your past results in the stats.
 - New collections always get new puzzles, even with the same settings.

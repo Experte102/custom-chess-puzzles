@@ -1,7 +1,7 @@
 # Release 0.2.0
 
 - Created at: 2026. 12. 29.
-- Status: In progress
+- Status: Cancelled
 - Updated at: 2026. 12. 29.
 
 ## Short description
@@ -19,3 +19,4 @@ User request after playtesting: "Great! we can release this version". Follows th
 ## Logs
 
 - 2026. 12. 29. [Status, Backlog -> In progress] Created from user request.
+- 2026. 12. 29. [Status, In progress -> Cancelled] The Apple silicon build was cancelled, so no draft was created. Replaced by [release 0.3.0](029_release_0_3_0.md).
