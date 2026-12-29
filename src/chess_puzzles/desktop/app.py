@@ -17,14 +17,16 @@ from typing import Any
 
 import chess
 
+from chess_puzzles import __version__
 from chess_puzzles.core import mastery, validation
-from chess_puzzles.data.repository import Database
+from chess_puzzles.data.repository import Database, NewerSaveError
 from chess_puzzles.desktop.analysis import AnalysisState, AnalysisView
 from chess_puzzles.desktop.canvas import HEIGHT, WIDTH, Canvas, ScaledFont
 from chess_puzzles.desktop.engine import EngineAnalyzer
 from chess_puzzles.desktop.feedback import feedback_url, open_url, puzzle_report_url
 from chess_puzzles.desktop.sprites import SPRITES_DIR, PieceSprites, sprite_filename
 from chess_puzzles.desktop.stats_view import CARDS_PER_PAGE, StatsView, describe_day
+from chess_puzzles.desktop.update import DOWNLOAD_PAGE, UpdateChecker
 from chess_puzzles.desktop.widgets import (
     Button,
     TextEditor,
@@ -42,6 +44,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_DB_PATH = Path.home() / ".chess_puzzles" / "puzzles.db"
 ALL_PUZZLES_COUNT = 10**6
 FORM_FIELDS = ("name", "count", "mastery_target", "rating_min", "rating_max")
+FEEDBACK_OPENED = "Opened GitHub in your browser. Nothing is sent until you submit it."
 MESSAGE_SECONDS = {"error": 8.0}  # other messages disappear after 4 seconds
 KEY_REPEAT_MS = (380, 32)  # delay before repeating, then interval
 TEXT_PAD = 12
@@ -57,7 +60,16 @@ CONFIRM_TEXT = {  # action: (title, body, button label)
         "Every puzzle goes back to zero solves. Your past results stay in the stats.",
         "Start over",
     ),
+    "update": (
+        "Update available",
+        "Your collections and progress stay. Close the app before you install the new version.",
+        "Download",
+    ),
 }
+SAVE_WARNING = (
+    "After this update, older versions cannot open your progress. "
+    "The new version makes a backup first."
+)
 DROPDOWN_FIELD = (676, 158, 540, 42)
 DROPDOWN_ROWS = 12
 DROPDOWN_ROW_H = 34
@@ -316,7 +328,11 @@ class DesktopApp(StatsView, AnalysisView):
         self.height = HEIGHT
         self.screen: Canvas | None = None
         self.settings_path = self.db_path.with_name("settings.json")
-        self.fullscreen = self._load_settings().get("fullscreen") is True
+        settings = self._load_settings()
+        self.fullscreen = settings.get("fullscreen") is True
+        self.check_updates = settings.get("check_updates") is not False
+        self.updates = UpdateChecker()
+        self._update_asked = False  # the user is waiting for the result
         self._window_size = (WIDTH, HEIGHT)
         self._font_scale = 0.0
         self.clock = None
@@ -366,6 +382,13 @@ class DesktopApp(StatsView, AnalysisView):
         except (OSError, ValueError):
             return {}
         return settings if isinstance(settings, dict) else {}
+
+    def _save_settings(self) -> None:
+        settings = {"fullscreen": self.fullscreen, "check_updates": self.check_updates}
+        try:
+            self.settings_path.write_text(json.dumps(settings), encoding="utf-8")
+        except OSError:
+            logger.warning("Could not save settings", exc_info=True)
 
     def _default_form(self) -> dict[str, str]:
         return {
@@ -736,10 +759,7 @@ class DesktopApp(StatsView, AnalysisView):
             self._window_size = pygame.display.get_surface().get_size()
         self.fullscreen = not self.fullscreen
         self._open_window()
-        try:
-            self.settings_path.write_text(json.dumps({"fullscreen": self.fullscreen}), encoding="utf-8")
-        except OSError:
-            logger.warning("Could not save settings", exc_info=True)
+        self._save_settings()
 
     def _sync_canvas(self) -> None:
         """Follow the current window size; fonts are rebuilt only when the scale changes."""
@@ -770,12 +790,19 @@ class DesktopApp(StatsView, AnalysisView):
             # The window comes first so the initial puzzle import is visible.
             self._init_pygame()
             self.init_db()
+        except (NewerSaveError, sqlite3.DatabaseError) as exc:
+            logger.exception("Could not open %s", self.db_path)
+            self._show_save_problem(exc)
+            self.close()
+            return 1
         except Exception:
             logger.exception("Failed to start the desktop app")
             self.close()
             raise
         import pygame
 
+        if self.check_updates:
+            self.updates.start()
         self.running = True
         while self.running:
             self.clock.tick(60)
@@ -786,6 +813,44 @@ class DesktopApp(StatsView, AnalysisView):
         pygame.quit()
         self.close()
         return 0
+
+    def _show_save_problem(self, exc: Exception) -> None:
+        """Explain why the progress cannot be opened, until the window is closed."""
+        import pygame
+
+        if isinstance(exc, NewerSaveError):
+            title = "Please update Chess Puzzles"
+            text = (
+                f"Your progress was saved by a newer version ({exc}) and this version ({__version__}) cannot "
+                "read it. Nothing was changed. Install the latest version to continue."
+            )
+        else:
+            title = "Your progress could not be opened"
+            text = (
+                f"The file {self.db_path} may be damaged or in use by another program ({exc}). "
+                "Earlier copies, if there are any, are in the backups folder beside it."
+            )
+        download = Button("Download page", (340, 480, 160, 44), "download", primary=True)
+        close = Button("Quit", (512, 480, 100, 44), "quit")
+        self.running = True
+        while self.running:
+            self.clock.tick(30)
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    self.running = False
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    hit = self._button_hit([download, close], self.screen.layout_point(event.pos))
+                    if hit is close:
+                        self.running = False
+                    elif hit is download:
+                        open_url(DOWNLOAD_PAGE)
+            self._sync_canvas()
+            self.screen.fill(self._color("bg"))
+            self._draw_text(title, (340, 280), font=self.font_mid)
+            self._draw_wrapped(text, (340, 330), 600, self.font_small, self._color("muted"))
+            self._draw_button(download)
+            self._draw_button(close)
+            pygame.display.flip()
 
     def _draw_loading(self, loaded: int) -> None:
         import pygame
@@ -875,10 +940,22 @@ class DesktopApp(StatsView, AnalysisView):
             Button("Send feedback", (344, 106, 150, 42), "feedback"),
             Button("Quit", (506, 106, 100, 42), "quit"),
         ]
+        update = self.updates.update
+        if update:
+            buttons.append(Button(f"Update to {update.version}", (1040, 106, 200, 42), "show_update", primary=True))
+        self._draw_text(
+            f"Version {__version__}", (40, 782), font=self.font_tiny, color=self._color("muted")
+        )
+        automatic = "on" if self.check_updates else "off"
+        checking = self.updates.status == "checking"
+        buttons += [
+            Button("Checking..." if checking else "Check for updates", (884, 776, 160, 32), "check_update", enabled=not checking),
+            Button(f"Check at start: {automatic}", (1052, 776, 188, 32), "toggle_updates"),
+        ]
         for button in buttons:
             self._draw_button(button)
 
-        region = pygame.Rect(40, 172, 1200, self.height - 172 - 48)
+        region = pygame.Rect(40, 172, 1200, self.height - 172 - 56)
         row_h, gap = 84, 12
         content_h = len(self.sets) * (row_h + gap) - gap
         self.scroll_y = max(0, min(self.scroll_y, content_h - region.height))
@@ -991,6 +1068,8 @@ class DesktopApp(StatsView, AnalysisView):
         self.screen.dim(150)
         action, training_set = self.pending_confirm
         title, body, label = CONFIRM_TEXT[action]
+        if action == "update" and self.updates.update.changes_saves:
+            body = SAVE_WARNING
         x, y, w, h = CONFIRM_DIALOG
         self._draw_panel(CONFIRM_DIALOG, self._color("panel2"))
         self._draw_text(title, (x + 24, y + 18), font=self.font_mid)
@@ -1016,9 +1095,25 @@ class DesktopApp(StatsView, AnalysisView):
             self._draw_button(button)
         return buttons
 
-    def _open_feedback(self, url: str) -> None:
+    def _show_update(self) -> None:
+        self.pending_confirm = ("update", {"name": f"Version {self.updates.update.version} (you have {__version__})"})
+
+    def _report_update_check(self) -> None:
+        """Answer a check the user asked for; automatic checks stay silent."""
+        if not self._update_asked or self.updates.status == "checking":
+            return
+        self._update_asked = False
+        if self.updates.status == "available":
+            if self.screen_name == "home" and not self.pending_confirm:
+                self._show_update()
+        elif self.updates.status == "current":
+            self.set_message(f"You have the latest version ({__version__}).", "success")
+        else:
+            self.set_message("Could not check for updates. Are you connected to the internet?", "error")
+
+    def _open_page(self, url: str, message: str) -> None:
         if open_url(url):
-            self.set_message("Opened GitHub in your browser. Nothing is sent until you submit it.")
+            self.set_message(message)
         else:
             clipboard_put(url)
             self.set_message("Could not open your browser. The link was copied instead.", "error")
@@ -1027,7 +1122,9 @@ class DesktopApp(StatsView, AnalysisView):
         if self.pending_confirm is None:
             return
         (action, spec), self.pending_confirm = self.pending_confirm, None
-        if action == "restart":
+        if action == "update":
+            self._open_page(DOWNLOAD_PAGE, "Opened the download page in your browser.")
+        elif action == "restart":
             self.restart_set(spec["set_id"])
         else:
             self._delete_set(spec)
@@ -1586,6 +1683,7 @@ class DesktopApp(StatsView, AnalysisView):
 
     def _draw(self):
         self._sync_canvas()
+        self._report_update_check()
         self._text_rects = {}
         screens = {
             "home": self._draw_home,
@@ -1896,11 +1994,19 @@ class DesktopApp(StatsView, AnalysisView):
             self.theme_dropdown.clear()
             self._sync_form()
         elif name == "feedback":
-            self._open_feedback(feedback_url())
+            self._open_page(feedback_url(), FEEDBACK_OPENED)
+        elif name == "check_update":
+            self._update_asked = True
+            self.updates.start()
+        elif name == "show_update":
+            self._show_update()
+        elif name == "toggle_updates":
+            self.check_updates = not self.check_updates
+            self._save_settings()
         elif name == "report_puzzle":
             if self.solve and self.solve.awaiting_next and self.solve.puzzle:
                 moves = self.solve.state["attempts"][-1]["moves_played"]
-                self._open_feedback(puzzle_report_url(self.solve.puzzle["puzzle_id"], moves))
+                self._open_page(puzzle_report_url(self.solve.puzzle["puzzle_id"], moves), FEEDBACK_OPENED)
         elif name == "analyze":
             self._open_analysis()
         elif name == "analysis_back":

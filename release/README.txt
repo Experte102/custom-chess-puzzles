@@ -19,7 +19,11 @@ certificate. The first start takes a little longer while puzzles are prepared.
 Your progress
 -------------
 Collections and results are stored in the .chess_puzzles folder in your home
-folder. Updating or removing the app keeps your progress.
+folder. Updating or removing the app keeps your progress. After an update, a copy
+from before it is in the "backups" folder there.
+
+At the start the app asks GitHub whether a newer version exists. It sends nothing
+about you, and you can turn this off at the bottom of the first screen.
 
 Engine analysis (optional)
 --------------------------

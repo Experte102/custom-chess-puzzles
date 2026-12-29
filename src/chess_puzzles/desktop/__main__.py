@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .app import DesktopApp, missing_pygame_message, pygame_available, run
 from .sprites import PIECE_SYMBOLS
+from .update import fetch_update
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,18 @@ def _smoke(db_path: Path | None = None) -> int:
     return 0
 
 
+def _check_update() -> int:
+    for _ in range(3):
+        try:
+            update = fetch_update()
+        except (OSError, ValueError, TypeError) as exc:
+            print(f"UPDATE CHECK FAILED: {exc}")
+        else:
+            print(f"UPDATE AVAILABLE: {update.version}" if update else "UP TO DATE")
+            return 0
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Chess Puzzles desktop app")
     parser.add_argument(
@@ -61,8 +74,13 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Run headless smoke check (init DB + pygame + render one frame) and exit",
     )
+    parser.add_argument(
+        "--check-update", action="store_true", help="Print whether a newer release exists and exit"
+    )
     parser.add_argument("--db", type=Path, default=None, help="Optional SQLite DB path")
     args = parser.parse_args(argv)
+    if args.check_update:
+        return _check_update()
     if args.smoke:
         return _smoke(db_path=args.db)
     return run(db_path=args.db)
