@@ -11,11 +11,18 @@ from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
+from chess_puzzles import SAVE_FORMAT, __version__
+
 from .bundle import bundle_path, iter_bundle_puzzles, validate_puzzle
 
 logger = logging.getLogger(__name__)
 
 PROGRESS_EVERY = 500  # imported puzzles between progress reports
+BACKUPS_KEPT = 3
+
+
+class NewerSaveError(RuntimeError):
+    """The database was written by a version whose save format is unknown here."""
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS puzzles (
@@ -81,6 +88,10 @@ CREATE TABLE IF NOT EXISTS set_puzzles (
     puzzle_id TEXT NOT NULL,
     PRIMARY KEY (set_id, position)
 );
+CREATE TABLE IF NOT EXISTS app_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 """
 
 PUZZLE_COLUMNS = (
@@ -134,9 +145,58 @@ class Database:
         ``PRAGMA user_version`` holds the checksum of the last imported bundle, so a
         database created with an older bundle gains the new puzzles on next start.
         ``progress`` receives the number of puzzles added so far during an import.
+
+        Saved progress is backed up before another app version touches it, and
+        ``NewerSaveError`` is raised, without changes, for an unknown save format.
         """
         connection = self._require_connection()
+        self._protect_save(connection)
         connection.executescript(SCHEMA)
+        self._import_bundle(connection, progress)
+        with connection:
+            connection.executemany(
+                "INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)",
+                [("save_format", str(SAVE_FORMAT)), ("app_version", __version__)],
+            )
+
+    def _protect_save(self, connection: sqlite3.Connection) -> None:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        meta: dict[str, str] = {}
+        if "app_meta" in tables:
+            meta = {row["key"]: row["value"] for row in connection.execute("SELECT key, value FROM app_meta")}
+        version = meta.get("app_version")
+        if int(meta.get("save_format", 1)) > SAVE_FORMAT:
+            raise NewerSaveError(version or "a newer version")
+        if version == __version__ or "sets" not in tables:
+            return
+        if connection.execute("SELECT 1 FROM sets LIMIT 1").fetchone():
+            self._back_up(connection, version or "first-versions")
+
+    def _back_up(self, connection: sqlite3.Connection, version: str) -> None:
+        folder = self.db_path.parent / "backups"
+        target = folder / f"{self.db_path.stem}-from-{version}.db"
+        partial = target.with_suffix(".tmp")
+        try:
+            folder.mkdir(exist_ok=True)
+            partial.unlink(missing_ok=True)
+            copy = sqlite3.connect(partial)
+            try:
+                connection.backup(copy)
+            finally:
+                copy.close()
+            partial.replace(target)
+            backups = sorted(folder.glob(f"{self.db_path.stem}-from-*.db"), key=lambda p: p.stat().st_mtime)
+            for old in backups[:-BACKUPS_KEPT]:
+                old.unlink()
+        except (OSError, sqlite3.Error):
+            # Updates only add data, so a full disk must not block the app.
+            logger.exception("Could not back up %s", self.db_path)
+        else:
+            logger.info("Backed up progress to %s", target)
+
+    def _import_bundle(
+        self, connection: sqlite3.Connection, progress: Callable[[int], None] | None
+    ) -> None:
         source = bundle_path()
         version = (zlib.crc32(source.read_bytes()) & 0x7FFFFFFF) or 1
         if connection.execute("PRAGMA user_version").fetchone()[0] == version:

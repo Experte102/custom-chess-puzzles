@@ -41,6 +41,7 @@ This is a living guideline, not a contract. Requirements may change; update this
 - [025_github_feedback.md](../tasks/025_github_feedback.md) — M6.8 feedback through GitHub issues.
 - [026_fullscreen_progress_ux.md](../tasks/026_fullscreen_progress_ux.md) — M6.1-M6.3, M6.6 full screen, progress tracking, and UX review.
 - [027_release_0_2_0.md](../tasks/027_release_0_2_0.md) — M6.7 release 0.2.0.
+- [028_update_check.md](../tasks/028_update_check.md) — M6.7 update notice and save protection.
 
 ## Out of scope
 
@@ -61,3 +62,4 @@ This is a living guideline, not a contract. Requirements may change; update this
 - 2026. 12. 29. — Version 9 (task 024): M6.7 includes installers.
 - 2026. 12. 29. — Version 10 (task 025): added M6.8 feedback on user request.
 - 2026. 12. 29. — Version 11 (task 026): the window scales and has full screen; progress counts solves in a row; starting over keeps past results; past puzzles open for analysis.
+- 2026. 12. 29. — Version 12 (task 028): update notice, backups before a new version uses the progress, and a save format number.

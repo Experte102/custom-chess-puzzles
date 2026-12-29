@@ -22,6 +22,7 @@ from chess_puzzles.desktop.app import (
     square_to_rect,
 )
 from chess_puzzles.desktop.sprites import PIECE_SYMBOLS, PieceSprites
+from chess_puzzles.desktop.update import DOWNLOAD_PAGE, Update
 from chess_puzzles.desktop.widgets import (
     TextEditor,
     ThemeDropdown,
@@ -542,3 +543,55 @@ def test_fullscreen_toggles_and_is_remembered(app):
 )
 def test_initial_window_fits_the_desktop(desktop, scale, expected):
     assert desktop_app.initial_window_size(desktop, scale) == expected
+
+
+def finish_check(app, status, update=None):
+    app.updates.status, app.updates.update = status, update
+    app._draw()
+
+
+def test_update_check_answers_only_when_asked(app, monkeypatch):
+    monkeypatch.setattr(app.updates, "start", lambda: setattr(app.updates, "status", "checking"))
+    finish_check(app, "failed")
+    assert not app.message  # automatic checks stay silent
+    click_button(app, "check_update")
+    app._draw()
+    assert not app.message
+    finish_check(app, "current")
+    assert "latest version" in app.message
+    click_button(app, "check_update")
+    finish_check(app, "failed")
+    assert "internet" in app.message
+
+
+def test_update_opens_the_download_page_after_confirmation(app, monkeypatch):
+    opened = []
+    monkeypatch.setattr(desktop_app, "open_url", lambda url: opened.append(url) or True)
+    finish_check(app, "available", Update("99.0.0", 1))
+    assert app.pending_confirm is None
+    click_button(app, "show_update")
+    app._draw()
+    click_button(app, "cancel_confirm")
+    assert opened == []
+    click_button(app, "show_update")
+    app._draw()
+    click_button(app, "confirm")
+    assert opened == [DOWNLOAD_PAGE]
+
+
+def test_update_warns_when_older_versions_lose_the_saves(app, monkeypatch):
+    drawn = []
+    draw = app._draw_wrapped
+    monkeypatch.setattr(app, "_draw_wrapped", lambda text, *a, **k: drawn.append(text) or draw(text, *a, **k))
+    finish_check(app, "available", Update("99.0.0", 99))
+    click_button(app, "show_update")
+    app._draw()
+    assert desktop_app.SAVE_WARNING in drawn
+
+
+def test_automatic_check_can_be_turned_off(app):
+    click_button(app, "toggle_updates")
+    key(app, pygame.K_F11)  # another setting must not overwrite it
+    again = DesktopApp(app.db_path)
+    assert again.check_updates is False
+    assert again.fullscreen is True

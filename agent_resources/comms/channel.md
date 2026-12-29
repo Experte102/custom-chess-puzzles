@@ -207,3 +207,9 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: M6.1-M6.3, M6.6, branch `task/026-ui-progress`
 - Message: Desktop drawing goes through `desktop/canvas.py`; never draw on the pygame display directly. `mastery.overall_progress` is the only source of progress numbers. The stats screen moved to `desktop/stats_view.py`.
 - Action/Decision: `reset_set_progress` keeps attempts and sessions. Do not tag or release versions until the user asks.
+
+## 2026. 12. 29. - [028] -> [all] - save format and update notice (task 028)
+- Status: Resolved
+- Context: M6.7, branch `task/028-update-check`
+- Message: `SAVE_FORMAT` in `chess_puzzles/__init__.py` tells versions whether they can open a database. Each release publishes `update.json` with its version and save format.
+- Action/Decision: Prefer changes that only add to the database. Raise `SAVE_FORMAT` only when older versions can no longer use it; they then refuse to open it, and the update notice warns first. v0.1.0 and v0.2.0 predate this check, so a first raise needs care for them.

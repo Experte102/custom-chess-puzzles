@@ -102,6 +102,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           sed "s/{version}/${GITHUB_REF_NAME#v}/g" release/NOTES.md > notes.md
+          PYTHONPATH=src python3 -c 'import json, chess_puzzles as c; print(json.dumps({"version": c.__version__, "save_format": c.SAVE_FORMAT}))' > files/update.json
           cd files
           sha256sum * > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" * --draft --notes-file ../notes.md --title "Chess Puzzles ${GITHUB_REF_NAME#v}"

@@ -21,7 +21,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 APP = "ChessPuzzles"
 PIECES = REPO_ROOT / "src" / "chess_puzzles" / "desktop" / "assets" / "pieces"
-BUNDLED_PACKAGES = ("chess", "pygame-ce", "zstandard", "pyinstaller")
+BUNDLED_PACKAGES = ("certifi", "chess", "pygame-ce", "zstandard", "pyinstaller")
 SYSTEMS = {"win32": "windows", "darwin": "macos", "linux": "linux"}
 MACHINES = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64", "aarch64": "arm64"}
 
@@ -115,6 +115,13 @@ def check_archive(archive: Path) -> None:
         }.get(sys.platform, folder / APP)
         env = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
         subprocess.run([program, "--smoke"], cwd=temp, env=env, check=True, timeout=300)
+        # Shows that the packaged certificates work; an offline build may skip it.
+        checked = subprocess.run([program, "--check-update"], cwd=temp, env=env, check=False, timeout=120)
+        if checked.returncode:
+            message = "The packaged app could not reach the update information"
+            if os.environ.get("CI"):
+                raise SystemExit(message)
+            print(f"WARNING: {message}")
 
 
 def find_inno_setup() -> str | None:
