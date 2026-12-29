@@ -17,7 +17,8 @@ User request: "Can we make a release for windows linux and macos so i can distri
 - The window now opens before the first puzzle import and shows its progress.
 - Stockfish is not included; `release/README.txt` tells users how to add it.
 - The app is unsigned, so Windows and macOS warn on first start.
-- python-chess is GPL-3.0-or-later, so distributed builds need GPL-compatible source to be available.
+- The user chose GPL-3.0-or-later for the project, matching python-chess.
+- The author email in the history was replaced with a placeholder before the first push, at the user's request.
 
 ## Milestone requirements
 

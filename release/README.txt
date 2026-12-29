@@ -29,7 +29,7 @@ from https://stockfishchess.org/download/ and put the extracted program in the
 
 Licenses
 --------
-Third-party licenses are in the licenses folder. This app includes python-chess,
-which is licensed under the GNU GPL, version 3 or later.
+Chess Puzzles is free software under the GNU GPL, version 3 or later; see
+licenses/chess-puzzles.txt. The other files there cover the software it includes.
 Puzzles: Lichess open database (CC0), https://database.lichess.org/
 {source}

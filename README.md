@@ -80,6 +80,10 @@ tests/                 pytest suite and small fixtures
 agent_resources/       product direction, milestones, tasks, contracts, comms
 ```
 
+## License
+
+Chess Puzzles is licensed under the GNU GPL, version 3 or later; see [LICENSE](LICENSE). It uses [python-chess](https://github.com/niklasf/python-chess), which has the same license.
+
 ## Artwork license
 
 The desktop piece sprites are Colin M. L. Burnett's ("Cburnett") chess pieces, used under the 3-clause BSD license; see [NOTICE.txt](src/chess_puzzles/desktop/assets/pieces/NOTICE.txt). Rebuild them offline with `python scripts/build_desktop_sprites.py`.

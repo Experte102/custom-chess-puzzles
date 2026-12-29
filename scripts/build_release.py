@@ -50,6 +50,7 @@ def make_icon(target: Path) -> None:
 def copy_licenses(target: Path) -> None:
     """Copy the license files of everything the archive redistributes."""
     shutil.copytree(REPO_ROOT / "release" / "licenses", target)
+    shutil.copy(REPO_ROOT / "LICENSE", target / "chess-puzzles.txt")
     shutil.copy(PIECES / "NOTICE.txt", target / "chess-pieces.txt")
     for package in BUNDLED_PACKAGES:
         found = [
