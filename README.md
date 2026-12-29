@@ -27,6 +27,10 @@ Desktop app (pygame + python-chess): create/open/delete collections with a searc
 
 Legacy web UI (still available): `.\.venv\Scripts\python -m chess_puzzles.web` then open <http://127.0.0.1:8000/>.
 
+### Building a release
+
+`python -m pip install -e ".[build]"`, then `python scripts/build_release.py`, creates a standalone archive for the current system in `dist/release`. On GitHub, pushing a tag that matches the version in `pyproject.toml` (for example `v0.1.0`) builds Windows, Linux, and macOS archives and creates a draft release to review and publish.
+
 ### Engine analysis (optional)
 
 After you solve or fail a puzzle, **Analyze** opens a board with engine evaluation. It needs a UCI engine such as [Stockfish](https://stockfishchess.org/download/) (GPLv3, not bundled). Put the executable in `%USERPROFILE%\.chess_puzzles\engine`, or have `stockfish` on `PATH`, or set `CHESS_PUZZLES_ENGINE` to its full path.
@@ -75,6 +79,10 @@ data/puzzles.csv.zst   curated puzzle bundle committed to the repo
 tests/                 pytest suite and small fixtures
 agent_resources/       product direction, milestones, tasks, contracts, comms
 ```
+
+## License
+
+Chess Puzzles is licensed under the GNU GPL, version 3 or later; see [LICENSE](LICENSE). It uses [python-chess](https://github.com/niklasf/python-chess), which has the same license.
 
 ## Artwork license
 

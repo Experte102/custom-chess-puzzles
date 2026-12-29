@@ -7,12 +7,15 @@ import logging
 import random
 import sqlite3
 import zlib
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
 from .bundle import bundle_path, iter_bundle_puzzles, validate_puzzle
 
 logger = logging.getLogger(__name__)
+
+PROGRESS_EVERY = 500  # imported puzzles between progress reports
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS puzzles (
@@ -125,11 +128,12 @@ class Database:
             logger.debug("Opened database at %s", self.db_path)
         return self._connection
 
-    def initialize(self) -> None:
+    def initialize(self, progress: Callable[[int], None] | None = None) -> None:
         """Create the schema and add puzzles from a new bundle; repeated calls are safe.
 
         ``PRAGMA user_version`` holds the checksum of the last imported bundle, so a
         database created with an older bundle gains the new puzzles on next start.
+        ``progress`` receives the number of puzzles added so far during an import.
         """
         connection = self._require_connection()
         connection.executescript(SCHEMA)
@@ -174,6 +178,8 @@ class Database:
                         _dump(puzzle["opening_tags"]),
                     ),
                 )
+                if progress and loaded % PROGRESS_EVERY == 0:
+                    progress(loaded)
                 loaded += 1
             connection.execute(f"PRAGMA user_version = {version}")
         logger.info("Loaded %d puzzles into %s", loaded, self.db_path)

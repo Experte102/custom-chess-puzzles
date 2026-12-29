@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import logging
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -33,6 +34,9 @@ CSV_HEADER = (
 
 def bundle_path() -> Path:
     """Return the path of the curated bundle committed with the project."""
+    if getattr(sys, "frozen", False):
+        # Packaged app: see release/chess_puzzles.spec.
+        return Path(sys._MEIPASS) / "data" / "puzzles.csv.zst"
     return Path(__file__).resolve().parents[3] / "data" / "puzzles.csv.zst"
 
 
