@@ -1,7 +1,7 @@
 # Installers with menu entries and desktop icon
 
 - Created at: 2026. 12. 29.
-- Status: In progress
+- Status: Finished
 - Updated at: 2026. 12. 29.
 
 ## Short description
@@ -25,3 +25,4 @@ User request: "is there an installer? Or some easy download option for anyone th
 ## Logs
 
 - 2026. 12. 29. [Status, Backlog -> In progress] Created from user request.
+- 2026. 12. 29. [Status, In progress -> Finished] GitHub installed, started, and removed the Windows and Linux packages and started the app from both macOS disk images. The first macOS run failed in the disk image check; fixed.
