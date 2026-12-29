@@ -201,3 +201,9 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: M6.7, M6.8; remote `origin` is https://github.com/RedBlue-Games/custom-chess-puzzles (public)
 - Message: Local `master` is pushed to `main` on GitHub. Every push there tests and builds all systems; a `v*` tag also creates a draft release.
 - Action/Decision: Set the version in both `pyproject.toml` and `src/chess_puzzles/__init__.py`. Commit with the placeholder email in the local git config; the history was rewritten once before the first push, so older commit hashes in notes no longer match.
+
+## 2026. 12. 29. - [026] -> [all] - scaling canvas and progress (task 026)
+- Status: Resolved
+- Context: M6.1-M6.3, M6.6, branch `task/026-ui-progress`
+- Message: Desktop drawing goes through `desktop/canvas.py`; never draw on the pygame display directly. `mastery.overall_progress` is the only source of progress numbers. The stats screen moved to `desktop/stats_view.py`.
+- Action/Decision: `reset_set_progress` keeps attempts and sessions. Do not tag or release versions until the user asks.

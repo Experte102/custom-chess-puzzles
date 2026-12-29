@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 import chess
 
 from chess_puzzles.desktop.engine import ENGINE_DIR, EngineAnalyzer, find_engine
-from chess_puzzles.desktop.widgets import Button
+from chess_puzzles.desktop.widgets import Button, theme_label
 
 LINE_LABELS = {"solution": "Solution", "played": "Your moves"}
 MOVE_ROWS = 6
@@ -31,6 +32,8 @@ class AnalysisState:
     drag_from: int | None = None
     drag_pos: tuple[int, int] | None = None
     pending_promotion: tuple[int, int] | None = None
+    puzzle: dict[str, Any] | None = None
+    origin: str = "solve"  # the screen to return to
 
     def __post_init__(self) -> None:
         self.load_line(self.line or "solution")
@@ -89,14 +92,19 @@ class AnalysisView:
         solve = self.solve
         if solve is None or solve.puzzle is None or not solve.awaiting_next:
             return
-        solution = [chess.Move.from_uci(uci) for uci in solve.puzzle["moves_uci"]]
-        played = [chess.Move.from_uci(entry["uci"]) for entry in solve.move_entries]
+        self._start_analysis(solve.puzzle, solve.move_entries)
+
+    def _start_analysis(self, puzzle: dict[str, Any], played_entries: list[dict[str, str]]) -> None:
+        solution = [chess.Move.from_uci(uci) for uci in puzzle["moves_uci"]]
+        played = [chess.Move.from_uci(entry["uci"]) for entry in played_entries]
         lines = {"solution": solution}
         if played != solution[: len(played)]:
             lines["played"] = played
-        start = chess.Board(solve.puzzle["fen"])
+        start = chess.Board(puzzle["fen"])
         # The opponent makes the first move, so the player has the other colour.
-        self.analysis = AnalysisState(solve.puzzle["fen"], lines, not start.turn)
+        self.analysis = AnalysisState(
+            puzzle["fen"], lines, not start.turn, puzzle=puzzle, origin=self.screen_name
+        )
         if self.engine is None:
             path = find_engine()
             self.engine = EngineAnalyzer(str(path)) if path else None
@@ -107,8 +115,8 @@ class AnalysisView:
     def _leave_analysis(self) -> None:
         if self.engine:
             self.engine.set_position(None)
+        self.screen_name = self.analysis.origin
         self.analysis = None
-        self.screen_name = "solve"
 
     def _analyse_current(self) -> None:
         if self.engine and self.analysis:
@@ -129,8 +137,11 @@ class AnalysisView:
 
         analysis = self.analysis
         board = analysis.board()
-        puzzle = self.solve.puzzle
-        self._draw_header("Analysis", f"Puzzle {puzzle['puzzle_id']}  ·  Rating {puzzle['rating']}")
+        puzzle, details = analysis.puzzle, ""
+        if puzzle:
+            themes = ", ".join(theme_label(t) for t in puzzle["themes"])
+            details = f"Rating {puzzle['rating']}  ·  {themes}  ·  Lichess puzzle {puzzle['puzzle_id']}"
+        self._draw_header("Analysis", details)
 
         report = self.engine.report if self.engine else None
         if report and report.fen != board.fen():
@@ -177,9 +188,9 @@ class AnalysisView:
             for index, label, x, label_w in row:
                 rect = pygame.Rect(x, 178 + offset * 32, label_w, 29)
                 current = index == analysis.index
-                if current or rect.collidepoint(pygame.mouse.get_pos()):
+                if current or rect.collidepoint(self._mouse()):
                     fill = self._color("accent" if current else "hover")
-                    pygame.draw.rect(self.screen, fill, rect, border_radius=6)
+                    self.screen.rect(fill, rect, border_radius=6)
                 color = (255, 255, 255) if current else self._color("text")
                 self._draw_text(label, rect.center, font=small, color=color, center=True)
                 buttons.append(Button("", tuple(rect), f"move:{index}"))
@@ -192,16 +203,16 @@ class AnalysisView:
 
         self._draw_engine_panel(board, report, px, width)
         self._draw_text(
-            "Scores: + favours White, - favours Black. Move any piece to try ideas.",
+            "+ is better for White, - for Black. Move any piece to try your own ideas.",
             (px, 652),
             font=self.font_tiny,
             color=muted,
         )
-        complete = self._session_complete()
-        buttons.append(Button("Back to puzzle", (px, 690, 150, 44), "analysis_back"))
-        buttons.append(
-            Button("Summary" if complete else "Next puzzle", (px + 342, 690, 150, 44), "next", primary=True)
-        )
+        back = {"solve": "Back to puzzle", "stats": "Back to stats"}.get(analysis.origin, "Back")
+        buttons.append(Button(back, (px, 684, 150, 44), "analysis_back"))
+        if analysis.origin == "solve":
+            label = "Finish" if self._session_complete() else "Next puzzle"
+            buttons.append(Button(label, (px + 342, 684, 150, 44), "next", primary=True))
         for button in buttons:
             if button.label:
                 self._draw_button(button)
@@ -240,19 +251,17 @@ class AnalysisView:
         _, top, size, _ = self._board_rect()
         bar = pygame.Rect(12, top, 16, size)
         white_h = round(size * self._eval_share)
-        pygame.draw.rect(self.screen, (56, 60, 68), bar)
+        self.screen.rect((56, 60, 68), bar)
         y = bar.bottom - white_h if orientation == chess.WHITE else bar.y
-        pygame.draw.rect(self.screen, (238, 238, 238), (bar.x, y, bar.width, white_h))
-        pygame.draw.line(self.screen, self._color("accent"), (bar.x, bar.centery), (bar.right - 1, bar.centery), 2)
-        pygame.draw.rect(self.screen, self._color("border"), bar, 1)
+        self.screen.rect((238, 238, 238), (bar.x, y, bar.width, white_h))
+        self.screen.lines(self._color("accent"), [(bar.x, bar.centery), (bar.right - 1, bar.centery)], 2)
+        self.screen.rect(self._color("border"), bar, 1)
 
     def _draw_arrow(self, move: chess.Move, orientation: chess.Color) -> None:
         import pygame
 
-        left, top, size, _ = self._board_rect()
-        offset = pygame.Vector2(left, top)
-        start = pygame.Vector2(self._square_center(move.from_square, orientation)) - offset
-        end = pygame.Vector2(self._square_center(move.to_square, orientation)) - offset
+        start = pygame.Vector2(self._square_center(move.from_square, orientation))
+        end = pygame.Vector2(self._square_center(move.to_square, orientation))
         direction = (end - start).normalize()
         side = pygame.Vector2(-direction.y, direction.x)
         neck = end - direction * 30
@@ -265,9 +274,7 @@ class AnalysisView:
             neck - side * 7,
             start - side * 7,
         ]
-        layer = pygame.Surface((size, size), pygame.SRCALPHA)
-        pygame.draw.polygon(layer, (40, 140, 90, 190), points)
-        self.screen.blit(layer, (left, top))
+        self.screen.polygon((40, 140, 90, 190), points)
 
     def _handle_analysis_key(self, key: int) -> None:
         import pygame
@@ -286,5 +293,5 @@ class AnalysisView:
                 self._leave_analysis()
         elif key in targets:
             self._analysis_go(targets[key])
-        elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+        elif key in (pygame.K_RETURN, pygame.K_KP_ENTER) and analysis.origin == "solve":
             self._handle_action("next")

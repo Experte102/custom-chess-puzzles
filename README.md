@@ -8,8 +8,9 @@ No puzzle generation, no downloads, no account setup: start the app and solve.
 
 - Bundled puzzle database (50,000 curated puzzles, CC0 from Lichess, including 7,500+ each of mate-in-2, fork, pin, and skewer; see [data/README.md](data/README.md)), auto-loaded on first launch. Existing databases gain new puzzles automatically after an update; saved collections keep their puzzles.
 - Collection builder: choose count/rating range/themes/seed/mastery and save collections for repeated runs.
-- Mastery loop: correct solves build a streak; a mistake resets it and requeues the puzzle.
-- Stats: per-puzzle history and accuracy, session summaries, theme/rating breakdown, streaks, and personal bests; reachable from the navigation with a bounded, filterable puzzle list.
+- Mastery loop: a puzzle is mastered after several solves in a row; a mistake sets only that puzzle back. The progress bar grows with every solve.
+- Full screen (F11 or the button at the top right) and a freely resizable window.
+- Stats: per-puzzle history and accuracy, session summaries, theme/rating breakdown, streaks, and personal bests; and recent or missed puzzles as small boards that open for review and analysis.
 - Readable board with local piece sprites, played from your side of the board, with coordinates, previous-move/check highlights, legal-move hints, a SAN move list, and automatic opponent replies.
 - **Send feedback** and **Report puzzle** open a pre-filled GitHub issue in your browser; nothing is sent until you submit it.
 - Click a piece or drag it to a highlighted destination; promotions offer a local chooser, and SAN/UCI text entry remains available.

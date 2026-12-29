@@ -42,7 +42,7 @@ Desktop smoke check (headless SDL dummy driver; initializes DB via `DesktopApp.i
 
 Prints `SMOKE OK: ...` and exits 0 on success; logs full traceback and prints `SMOKE FAIL: ...` with exit code 1 on error. If pygame is missing it prints an actionable install hint and exits 1 without a traceback.
 
-Desktop UI tests (`tests/desktop/test_desktop_ui.py`) run headless: they send real pygame events through `DesktopApp._handle_event` and call `_draw` between them. To inspect a screen visually, set `SDL_VIDEODRIVER=dummy`, call `app._draw()`, then `pygame.image.save(app.screen, "out.png")`.
+Desktop UI tests (`tests/desktop/test_desktop_ui.py`) run headless: they send real pygame events through `DesktopApp._handle_event` and call `_draw` between them. To inspect a screen visually, set `SDL_VIDEODRIVER=dummy`, call `app._draw()`, then `pygame.image.save(app.screen.surface, "out.png")`. Screens are laid out for 1280x820 and scaled by `desktop/canvas.py`; convert layout positions with `app.screen.point(pos)` before posting mouse events.
 
 Engine tests use `tests/fixtures/stub_engine.py`, so Stockfish is not needed. UI tests set `CHESS_PUZZLES_ENGINE` to a missing file to keep an installed engine from starting.
 
