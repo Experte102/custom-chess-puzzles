@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chess-puzzles"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local, bundled chess puzzle trainer with Woodpecker-style mastery sets"
 requires-python = ">=3.11"
 license = "GPL-3.0-or-later"

@@ -42,6 +42,7 @@ This is a living guideline, not a contract. Requirements may change; update this
 - [026_fullscreen_progress_ux.md](../tasks/026_fullscreen_progress_ux.md) — M6.1-M6.3, M6.6 full screen, progress tracking, and UX review.
 - [027_release_0_2_0.md](../tasks/027_release_0_2_0.md) — M6.7 release 0.2.0.
 - [028_update_check.md](../tasks/028_update_check.md) — M6.7 update notice and save protection.
+- [029_release_0_3_0.md](../tasks/029_release_0_3_0.md) — M6.7 release 0.3.0.
 
 ## Out of scope
 
