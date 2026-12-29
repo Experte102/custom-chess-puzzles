@@ -14,7 +14,7 @@ from __future__ import annotations
 import copy
 import logging
 import random
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -153,6 +153,24 @@ def submit_attempt(
         next_state["queue"],
     )
     return next_state
+
+
+def overall_progress(
+    progress: Iterable[Mapping[str, Any]], target: int, total: int
+) -> dict[str, int]:
+    """Measure a collection as solves in a row, which every correct solve raises.
+
+    ``needed`` stays fixed during a run. A mistake takes back only that
+    puzzle's own solves.
+    """
+    solves = mastered = 0
+    for item in progress:
+        if item.get("graduated"):
+            mastered += 1
+            solves += target
+        else:
+            solves += min(int(item.get("correct_streak", 0)), target)
+    return {"solves": solves, "needed": total * target, "mastered": mastered, "total": total}
 
 
 def session_summary(state: Mapping[str, Any]) -> dict[str, Any]:

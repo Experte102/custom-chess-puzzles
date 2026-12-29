@@ -98,7 +98,7 @@ def test_position_after_correct_moves_replays_auto_reply():
     assert [e["uci"] for e in entries] == ["g8f6", "f3g5", "d7d5"]
 
 
-def test_reset_set_progress_clears_rows(tmp_path: Path):
+def test_reset_set_progress_keeps_past_results(tmp_path: Path):
     db = Database(tmp_path / "puzzles.db")
     try:
         db.initialize()
@@ -153,8 +153,8 @@ def test_reset_set_progress_clears_rows(tmp_path: Path):
         reset_set_progress(db, spec["set_id"])
 
         assert db.get_progress(spec["set_id"]) == []
-        assert db.get_attempts(spec["set_id"]) == []
-        assert db.list_sessions(spec["set_id"]) == []
+        assert len(db.get_attempts(spec["set_id"])) == 1
+        assert len(db.list_sessions(spec["set_id"])) == 1
         assert db.load_session_state(session["session_id"]) is None
         # set itself remains
         assert db.get_set(spec["set_id"]) is not None

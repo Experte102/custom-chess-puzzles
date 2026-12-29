@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import random
 import re
 import sqlite3
 import sys
+import time
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -16,12 +18,13 @@ from typing import Any
 import chess
 
 from chess_puzzles.core import mastery, validation
-from chess_puzzles.core import stats as stats_core
 from chess_puzzles.data.repository import Database
 from chess_puzzles.desktop.analysis import AnalysisState, AnalysisView
+from chess_puzzles.desktop.canvas import HEIGHT, WIDTH, Canvas, ScaledFont
 from chess_puzzles.desktop.engine import EngineAnalyzer
 from chess_puzzles.desktop.feedback import feedback_url, open_url, puzzle_report_url
 from chess_puzzles.desktop.sprites import SPRITES_DIR, PieceSprites, sprite_filename
+from chess_puzzles.desktop.stats_view import CARDS_PER_PAGE, StatsView, describe_day
 from chess_puzzles.desktop.widgets import (
     Button,
     TextEditor,
@@ -38,19 +41,20 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_DB_PATH = Path.home() / ".chess_puzzles" / "puzzles.db"
 ALL_PUZZLES_COUNT = 10**6
-FORM_FIELDS = ("name", "count", "mastery_target", "rating_min", "rating_max", "seed")
+FORM_FIELDS = ("name", "count", "mastery_target", "rating_min", "rating_max")
+MESSAGE_SECONDS = {"error": 8.0}  # other messages disappear after 4 seconds
 KEY_REPEAT_MS = (380, 32)  # delay before repeating, then interval
 TEXT_PAD = 12
 CONFIRM_DIALOG = (380, 290, 520, 232)
 CONFIRM_TEXT = {  # action: (title, body, button label)
     "delete": (
         "Delete collection?",
-        "Its progress and history are deleted too, also from your stats. This cannot be undone.",
+        "Its progress and results are deleted too, also from your stats. This cannot be undone.",
         "Delete",
     ),
     "restart": (
         "Start over?",
-        "Its progress and history are cleared, also from your stats. This cannot be undone.",
+        "Every puzzle goes back to zero solves. Your past results stay in the stats.",
         "Start over",
     ),
 }
@@ -106,7 +110,7 @@ def parse_optional_int(text: str, field: str) -> int | None:
     try:
         return int(raw)
     except ValueError as exc:
-        raise ValueError(f"{field} must be an integer") from exc
+        raise ValueError(f"Enter a whole number for {field}.") from exc
 
 
 def parse_required_int(text: str, field: str, *, minimum: int = 1) -> int:
@@ -114,22 +118,22 @@ def parse_required_int(text: str, field: str, *, minimum: int = 1) -> int:
     try:
         value = int(raw)
     except ValueError as exc:
-        raise ValueError(f"{field} must be an integer") from exc
+        raise ValueError(f"Enter {field}.") from exc
     if value < minimum:
-        raise ValueError(f"{field} must be at least {minimum}")
+        raise ValueError(f"Enter {field}: {minimum} or more.")
     return value
 
 
 def build_set_spec(form: dict[str, str]) -> dict[str, Any]:
-    count = parse_required_int(form.get("count", ""), "count", minimum=1)
+    count = parse_required_int(form.get("count", ""), "the number of puzzles", minimum=1)
     mastery_target = parse_required_int(
-        form.get("mastery_target", ""), "mastery target", minimum=1
+        form.get("mastery_target", ""), "how many solves in a row a puzzle needs", minimum=1
     )
-    seed = parse_required_int(form.get("seed", "0"), "seed", minimum=0)
-    rating_min = parse_optional_int(form.get("rating_min", ""), "rating min")
-    rating_max = parse_optional_int(form.get("rating_max", ""), "rating max")
+    seed = parse_required_int(form.get("seed", "0"), "a seed", minimum=0)
+    rating_min = parse_optional_int(form.get("rating_min", ""), "the minimum rating")
+    rating_max = parse_optional_int(form.get("rating_max", ""), "the maximum rating")
     if rating_min is not None and rating_max is not None and rating_min > rating_max:
-        raise ValueError("rating min must not exceed rating max")
+        raise ValueError("The minimum rating is higher than the maximum rating.")
     return {
         "name": form.get("name", "").strip() or "Untitled set",
         "rating_min": rating_min,
@@ -218,16 +222,6 @@ def position_after_correct_moves(puzzle: dict[str, Any], correct_moves: int) -> 
     return board
 
 
-def solution_san(puzzle: dict[str, Any]) -> list[str]:
-    board = chess.Board(puzzle["fen"])
-    result = []
-    for uci in puzzle["moves_uci"]:
-        move = chess.Move.from_uci(uci)
-        result.append(board.san(move))
-        board.push(move)
-    return result
-
-
 def move_list_entries(
     puzzle: dict[str, Any],
     player_moves: list[str],
@@ -262,41 +256,34 @@ def move_list_entries(
     return entries
 
 
-def status_for_state(state: dict[str, Any], target: int) -> dict[str, int | bool]:
-    queue = list(state.get("queue") or [])
-    index = int(state.get("index", 0))
-    progress = state.get("progress", {})
-    graduated = sum(1 for item in progress.values() if item.get("graduated"))
-    return {
-        "queue_total": len(queue),
-        "position": min(index + 1, len(queue)) if queue else 0,
-        "graduated": graduated,
-        "attempts": len(state.get("attempts") or []),
-        "complete": mastery.is_complete(state),
-        "target": target,
-    }
-
-
 def reset_set_progress(db: Database, set_id: int) -> None:
-    """Clear progress/session state for a set so it can be run again."""
+    """Start a set over; earlier attempts and sessions stay available for the stats."""
     connection = db._require_connection()
     with connection:
-        session_ids = [
-            row["session_id"]
-            for row in connection.execute(
-                "SELECT session_id FROM sessions WHERE set_id = ?", (set_id,)
-            ).fetchall()
-        ]
-        if session_ids:
-            placeholders = ",".join("?" for _ in session_ids)
-            connection.execute(
-                f"DELETE FROM session_state WHERE session_id IN ({placeholders})",
-                session_ids,
-            )
-        connection.execute("DELETE FROM attempts WHERE set_id = ?", (set_id,))
-        connection.execute("DELETE FROM sessions WHERE set_id = ?", (set_id,))
+        connection.execute(
+            "DELETE FROM session_state WHERE session_id IN (SELECT session_id FROM sessions WHERE set_id = ?)",
+            (set_id,),
+        )
         connection.execute("DELETE FROM progress WHERE set_id = ?", (set_id,))
     logger.info("Reset progress for set %s", set_id)
+
+
+def numbered_line(board: chess.Board, moves: list[str]) -> str:
+    """Return moves with their numbers, such as ``12. Nf3 Nc6``."""
+    text = board.variation_san([chess.Move.from_uci(uci) for uci in moves])
+    return text.replace(". ", ".\u00a0")  # keep a number and its move on one line
+
+
+def unique_name(name: str, taken: set[str]) -> str:
+    """Add or raise a trailing number until the name is not taken."""
+    if name not in taken:
+        return name
+    base = re.sub(r" \d+$", "", name)
+    number = 2
+    while f"{base} {number}" in taken:
+        number += 1
+    return f"{base} {number}"
+
 
 @dataclass
 class SolveState:
@@ -317,7 +304,7 @@ class SolveState:
     awaiting_next: bool = False
 
 
-class DesktopApp(AnalysisView):
+class DesktopApp(StatsView, AnalysisView):
     """Stateful pygame UI over the existing puzzle core/data layers."""
 
     def __init__(self, db_path: Path | None = None) -> None:
@@ -325,9 +312,13 @@ class DesktopApp(AnalysisView):
         self.db = Database(self.db_path)
         self.screen_name = "home"
         self.running = False
-        self.width = 1280
-        self.height = 820
-        self.screen = None
+        self.width = WIDTH
+        self.height = HEIGHT
+        self.screen: Canvas | None = None
+        self.settings_path = self.db_path.with_name("settings.json")
+        self.fullscreen = self._load_settings().get("fullscreen") is True
+        self._window_size = (WIDTH, HEIGHT)
+        self._font_scale = 0.0
         self.clock = None
         self.font = None
         self.font_small = None
@@ -337,8 +328,8 @@ class DesktopApp(AnalysisView):
         self.sprites = PieceSprites()
         self.message = ""
         self.message_kind = "info"
+        self._message_until = 0.0
         self.sets: list[dict[str, Any]] = []
-        self.selected_set_id: int | None = None
         self.new_form = self._default_form()
         self.form_focus: str | None = "name"
         self.editors = {
@@ -361,11 +352,20 @@ class DesktopApp(AnalysisView):
         self._eval_share = 0.5
         self.summary: dict[str, Any] | None = None
         self.stats_snapshot: dict[str, Any] | None = None
-        self.stats_sessions: list[dict[str, Any]] = []
-        self.history_puzzle: dict[str, Any] | None = None
-        self.history_record: dict[str, Any] | None = None
-        self.history_ids: list[str] = []
+        self.stats_sessions: list[tuple[str, dict[str, Any]]] = []
+        self.puzzle_attempts: dict[str, list[dict[str, Any]]] = {}
+        self.cards_page = 0
+        self.cards_missed_only = False
+        self._card_cache: dict[str, dict[str, Any] | None] = {}
+        self._stats_origin = "home"
         self.scroll_y = 0
+
+    def _load_settings(self) -> dict[str, Any]:
+        try:
+            settings = json.loads(self.settings_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return settings if isinstance(settings, dict) else {}
 
     def _default_form(self) -> dict[str, str]:
         return {
@@ -395,19 +395,24 @@ class DesktopApp(AnalysisView):
             entries.append(
                 {
                     "spec": spec,
-                    "progressed": len(progress),
-                    "graduated": sum(1 for item in progress if item.get("graduated")),
-                    "sessions": len(self.db.list_sessions(spec["set_id"])),
+                    # Older collections may ask for more puzzles than their filters match.
+                    "progress": mastery.overall_progress(
+                        progress, spec["mastery_target"], len(progress) or spec["count"]
+                    ),
+                    "last": max((p["last_attempt_at"] or "" for p in progress), default=""),
                 }
             )
-        self.sets = entries
-        if self.selected_set_id is None and entries:
-            self.selected_set_id = entries[0]["spec"]["set_id"]
+        # What the user worked on last comes first.
+        self.sets = sorted(
+            entries, key=lambda e: (e["last"] or e["spec"]["created_at"], e["spec"]["set_id"]), reverse=True
+        )
 
     def set_message(self, text: str, kind: str = "info") -> None:
         self.message = text
         self.message_kind = kind
-        logger.info("[%s] %s", kind, text)
+        self._message_until = time.monotonic() + MESSAGE_SECONDS.get(kind, 4.0)
+        if text:
+            logger.info("[%s] %s", kind, text)
 
     # ---------------------- session/solve logic ----------------------
     def _all_puzzles(self) -> dict[str, dict[str, Any]]:
@@ -459,32 +464,28 @@ class DesktopApp(AnalysisView):
                 started_at=now,
                 progress=prior,
             )
+            if mastery.is_complete(state):
+                raise ValueError("You have mastered this collection. Choose Practise again to start over.")
             state["player_moves"] = []
-            state["attempt_started_at"] = now
             summary = mastery.session_summary(state)
             summary["session_id"] = None
             saved = self.db.save_session(summary)
             state["session_id"] = saved["session_id"]
             self.db.save_session_state(saved["session_id"], state)
+        # Time away from the app does not count as solving time.
+        state["attempt_started_at"] = utc_now()
         puzzle = self._prepare_state(state)
-        solve = SolveState(
+        return SolveState(
             set_id=set_id,
             session_id=int(state["session_id"]),
             state=state,
             puzzle=puzzle,
             move_entries=move_list_entries(puzzle, state.get("player_moves") or []) if puzzle else [],
         )
-        if mastery.is_complete(state):
-            solve.feedback_kind = "info"
-            solve.feedback_title = "Session complete"
-            solve.feedback_detail = "All queued puzzles were attempted."
-            solve.awaiting_next = False
-        return solve
 
     def open_set(self, set_id: int) -> None:
         try:
             self.solve = self._load_or_create_session(set_id)
-            self.selected_set_id = set_id
             self.screen_name = "solve"
             self.set_message("")
         except (ValueError, RuntimeError, OSError) as exc:
@@ -495,33 +496,24 @@ class DesktopApp(AnalysisView):
             reset_set_progress(self.db, set_id)
             self.refresh_sets()
             self.solve = self._load_or_create_session(set_id)
-            self.selected_set_id = set_id
             self.screen_name = "solve"
-            self.set_message("Collection progress reset. New run started.", "info")
+            self.set_message("Started over from zero. Good luck!")
         except (ValueError, RuntimeError, OSError) as exc:
             self.set_message(str(exc), "error")
-
-    def continue_or_summary(self) -> None:
-        if self.solve is None:
-            self.screen_name = "home"
-            return
-        if mastery.is_complete(self.solve.state):
-            self.show_summary()
-        else:
-            self.screen_name = "solve"
 
     def show_summary(self) -> None:
         if self.solve is None:
             return
-        summary = mastery.session_summary(self.solve.state)
-        saved = self.db.get_session(self.solve.session_id)
+        attempts = self.solve.state["attempts"]
+        misses = Counter(a["puzzle_id"] for a in attempts if not a["solved"])
+        self.puzzle_attempts = {}
+        for attempt in attempts:
+            self.puzzle_attempts.setdefault(attempt["puzzle_id"], []).append(attempt)
         self.summary = {
-            "summary": summary,
-            "session": saved,
+            "summary": mastery.session_summary(self.solve.state),
             "training_set": self.db.get_set(self.solve.set_id),
-            "graduated": [
-                item for item in self.solve.state.get("progress", {}).values() if item.get("graduated")
-            ],
+            "mastered": sum(1 for p in self.solve.state["progress"].values() if p["graduated"]),
+            "hardest": [puzzle_id for puzzle_id, _ in misses.most_common(CARDS_PER_PAGE)],
         }
         self.screen_name = "summary"
 
@@ -531,41 +523,14 @@ class DesktopApp(AnalysisView):
             puzzles = self.db.find_puzzles(spec)
             if not puzzles:
                 raise ValueError("No puzzles match these filters.")
+            wanted, spec["count"] = spec["count"], len(puzzles)
             saved = self.db.save_set(spec)
             self.refresh_sets()
-            self.selected_set_id = saved["set_id"]
-            self.set_message(f"Created collection '{saved['name']}'.", "success")
             self.open_set(saved["set_id"])
+            if len(puzzles) < wanted:
+                self.set_message(f"Only {len(puzzles)} puzzles match, so the collection has {len(puzzles)}.")
         except (ValueError, RuntimeError, OSError) as exc:
             self.set_message(str(exc), "error")
-
-    def show_stats(self) -> None:
-        puzzle_map = self._all_puzzles()
-        sessions = self.db.list_sessions()
-        self.stats_snapshot = stats_core.build_stats(puzzle_map, self.db.get_attempts(), sessions, utc_now())
-        self.stats_sessions = list(reversed(sessions))[:10]
-        # Practised puzzles only, most recent first.
-        self.history_ids = list(
-            dict.fromkeys(a["puzzle_id"] for a in reversed(self.db.get_attempts()))
-        )
-        if self.history_ids:
-            self.load_history(self.history_ids[0])
-        else:
-            self.history_puzzle = None
-            self.history_record = None
-        self.screen_name = "stats"
-        self.scroll_y = 0
-
-    def load_history(self, puzzle_id: str) -> None:
-        puzzle = self.db.get_puzzle(puzzle_id)
-        if puzzle is None:
-            self.history_puzzle = None
-            self.history_record = None
-            return
-        attempts = [a for a in self.db.get_attempts() if a["puzzle_id"] == puzzle_id]
-        history = stats_core.per_puzzle_history(attempts, {puzzle_id: puzzle})[puzzle_id]
-        self.history_puzzle = puzzle
-        self.history_record = history
 
     # ---------------------- move handling ----------------------
     def _session_complete(self) -> bool:
@@ -622,9 +587,6 @@ class DesktopApp(AnalysisView):
         candidates = [m for m in legal_moves_for_square(board, selected) if m.to_square == square]
         if not candidates:
             self.solve.selected_square = None
-            self.solve.feedback_kind = "error"
-            self.solve.feedback_title = "Illegal move"
-            self.solve.feedback_detail = "Choose a highlighted legal destination."
             return
         promotions = [m for m in candidates if m.promotion is not None]
         if promotions:
@@ -661,8 +623,8 @@ class DesktopApp(AnalysisView):
             self.solve.drag_from = None
             self.solve.pending_promotion = None
             self.solve.feedback_kind = "info"
-            self.solve.feedback_title = "Correct so far"
-            self.solve.feedback_detail = "Opponent replied automatically. Keep going."
+            self.solve.feedback_title = "Good move"
+            self.solve.feedback_detail = "Your opponent has replied. Find the next move."
             self.solve.show_solution = False
             return
 
@@ -672,10 +634,8 @@ class DesktopApp(AnalysisView):
             state, puzzle["puzzle_id"], solved, player_moves, duration_ms, now
         )
         next_state["player_moves"] = []
-        next_state["attempt_started_at"] = now
         next_state["board_fen"] = None
-        for item in next_state.get("progress", {}).values():
-            self.db.save_progress(item)
+        self.db.save_progress_many(next_state["progress"].values())
         self.db.save_attempt(next_state["attempts"][-1])
         self.db.save_session(mastery.session_summary({**next_state, "session_id": self.solve.session_id}))
         self.db.save_session_state(self.solve.session_id, next_state)
@@ -698,17 +658,22 @@ class DesktopApp(AnalysisView):
         # The opponent never answers a failed move.
         replies = len(player_moves) - (0 if solved else 1)
         self.solve.move_entries = move_list_entries(puzzle, player_moves, replies_after=replies)
-        if solved:
-            self.solve.feedback_kind = "success"
-            self.solve.feedback_title = "Solved"
-            self.solve.feedback_detail = "Correct. Press Enter or Next puzzle to go on."
-        else:
+        entry = next_state["progress"][puzzle["puzzle_id"]]
+        if not solved:
             self.solve.feedback_kind = "error"
             self.solve.feedback_title = "Not quite"
-            reason = str(result["reason"]).replace("_", " ")
-            self.solve.feedback_detail = f"{reason.capitalize()}. The solution is shown below."
-        if mastery.is_complete(next_state):
-            self.solve.feedback_detail += " Session complete."
+            self.solve.feedback_detail = "Have a look at the solution below. This puzzle will come back later."
+        else:
+            self.solve.feedback_kind = "success"
+            self.solve.feedback_title = "Solved"
+            if mastery.is_complete(next_state):
+                self.solve.feedback_detail = "That was the last one. You have mastered the whole collection!"
+            elif entry["graduated"]:
+                self.solve.feedback_detail = "You have mastered this puzzle. It will not come back in this run."
+            else:
+                left = int(next_state["mastery_target"]) - entry["correct_streak"]
+                times = "once more" if left == 1 else f"{left} more times in a row"
+                self.solve.feedback_detail = f"Solve it {times} to master it."
         self.refresh_sets()
 
     def advance_after_attempt(self) -> None:
@@ -720,6 +685,8 @@ class DesktopApp(AnalysisView):
             return
         # The attempted position was kept only for review; reset to the next puzzle's start.
         self.solve.state["board_fen"] = None
+        # Looking at the solution or the analysis does not count as solving time.
+        self.solve.state["attempt_started_at"] = utc_now()
         puzzle = self._prepare_state(self.solve.state)
         self.solve.puzzle = puzzle
         self.solve.move_entries = move_list_entries(puzzle, []) if puzzle else []
@@ -728,8 +695,8 @@ class DesktopApp(AnalysisView):
         self.solve.selected_square = None
         self.solve.pending_promotion = None
         self.solve.feedback_kind = "info"
-        self.solve.feedback_title = "Your move"
-        self.solve.feedback_detail = "Solve the position."
+        self.solve.feedback_title = ""
+        self.solve.feedback_detail = ""
         self.db.save_session_state(self.solve.session_id, self.solve.state)
 
     # ---------------------- pygame UI ----------------------
@@ -737,20 +704,66 @@ class DesktopApp(AnalysisView):
         import os
 
         os.environ.setdefault("SDL_VIDEO_CENTERED", "1")
+        # Opening the browser for feedback must not minimise a full-screen window.
+        os.environ.setdefault("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0")
+        # Without this Windows enlarges the finished picture, which looks blurry.
+        os.environ.setdefault("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2")
         import pygame
 
         pygame.init()
         pygame.display.set_caption("Chess Puzzles - Woodpecker Trainer")
         pygame.display.set_icon(pygame.image.load(str(SPRITES_DIR / sprite_filename(chess.KNIGHT, chess.WHITE))))
-        self.screen = pygame.display.set_mode((self.width, self.height))
+        self._window_size = initial_window_size(pygame.display.get_desktop_sizes()[0], display_scale())
+        self._open_window()
         self.clock = pygame.time.Clock()
-        self.font = ui_font(22)
-        self.font_small = ui_font(18)
-        self.font_tiny = ui_font(15)
-        self.font_mid = ui_font(28, bold=True)
-        self.font_big = ui_font(34, bold=True)
         # Without this SDL reports a held key only once.
         pygame.key.set_repeat(*KEY_REPEAT_MS)
+
+    def _open_window(self) -> None:
+        import pygame
+
+        if self.fullscreen:
+            # The desktop's own resolution avoids a slow, blurry mode switch.
+            pygame.display.set_mode(pygame.display.get_desktop_sizes()[0], pygame.FULLSCREEN)
+        else:
+            pygame.display.set_mode(self._window_size, pygame.RESIZABLE)
+        self._sync_canvas()
+
+    def toggle_fullscreen(self) -> None:
+        import pygame
+
+        if not self.fullscreen:
+            self._window_size = pygame.display.get_surface().get_size()
+        self.fullscreen = not self.fullscreen
+        self._open_window()
+        try:
+            self.settings_path.write_text(json.dumps({"fullscreen": self.fullscreen}), encoding="utf-8")
+        except OSError:
+            logger.warning("Could not save settings", exc_info=True)
+
+    def _sync_canvas(self) -> None:
+        """Follow the current window size; fonts are rebuilt only when the scale changes."""
+        import pygame
+
+        surface = pygame.display.get_surface()
+        if self.screen and self.screen.surface is surface and self.screen.window_size == surface.get_size():
+            return
+        self.screen = Canvas(surface)
+        scale = self.screen.scale
+        if scale == self._font_scale:
+            return
+        self._font_scale = scale
+        self.font = ScaledFont(ui_font, 22, scale)
+        self.font_small = ScaledFont(ui_font, 18, scale)
+        self.font_tiny = ScaledFont(ui_font, 15, scale)
+        self.font_mid = ScaledFont(ui_font, 28, scale, bold=True)
+        self.font_big = ScaledFont(ui_font, 34, scale, bold=True)
+        self.sprites.clear_cache()
+
+    def _mouse(self) -> tuple[int, int]:
+        import pygame
+
+        return self.screen.layout_point(pygame.mouse.get_pos())
 
     def run(self) -> int:
         try:
@@ -778,6 +791,7 @@ class DesktopApp(AnalysisView):
         import pygame
 
         pygame.event.pump()  # keeps the window responsive; events stay queued
+        self._sync_canvas()
         self.screen.fill(self._color("bg"))
         center = (self.width // 2, self.height // 2)
         self._draw_text("Preparing puzzles…", center, font=self.font_mid, center=True)
@@ -799,20 +813,13 @@ class DesktopApp(AnalysisView):
         text = str(text)
         if max_width is not None:
             text = fit_text(text, max_width, lambda t: font.size(t)[0])
-        surf = font.render(text, True, color or self._color("text"))
-        rect = surf.get_rect()
-        if center:
-            rect.center = pos
-        else:
-            rect.topleft = pos
-        self.screen.blit(surf, rect)
-        return rect
+        return self.screen.text(font, text, color or self._color("text"), pos, center=center)
 
     def _draw_button(self, button: Button) -> None:
         import pygame
 
         rect = pygame.Rect(button.rect)
-        hover = button.enabled and rect.collidepoint(pygame.mouse.get_pos())
+        hover = button.enabled and rect.collidepoint(self._mouse())
         if not button.enabled:
             fill, text_color = self._color("panel2"), self._color("muted")
         elif button.danger:
@@ -824,9 +831,9 @@ class DesktopApp(AnalysisView):
         else:
             fill = self._color("hover") if hover else self._color("panel2")
             text_color = self._color("text")
-        pygame.draw.rect(self.screen, fill, rect, border_radius=8)
+        self.screen.rect(fill, rect, border_radius=8)
         if not button.primary:
-            pygame.draw.rect(self.screen, self._color("border"), rect, 1, border_radius=8)
+            self.screen.rect(self._color("border"), rect, 1, border_radius=8)
         self._draw_text(
             button.label,
             rect.center,
@@ -837,10 +844,9 @@ class DesktopApp(AnalysisView):
         )
 
     def _draw_panel(self, rect, color=None):
-        import pygame
 
-        pygame.draw.rect(self.screen, color or self._color("panel"), rect, border_radius=12)
-        pygame.draw.rect(self.screen, self._color("border"), rect, 1, border_radius=12)
+        self.screen.rect(color or self._color("panel"), rect, border_radius=12)
+        self.screen.rect(self._color("border"), rect, 1, border_radius=12)
 
     def _draw_header(self, title: str, subtitle: str) -> None:
         self.screen.fill(self._color("bg"))
@@ -861,7 +867,7 @@ class DesktopApp(AnalysisView):
         import pygame
 
         self._draw_header(
-            "Chess Puzzles", "Pick a collection, create a new one, or review your stats."
+            "Chess Puzzles", "Repeat a collection until every puzzle is solved several times in a row."
         )
         buttons = [
             Button("New collection", (40, 106, 170, 42), "new", primary=True),
@@ -894,10 +900,10 @@ class DesktopApp(AnalysisView):
             visible = rect.clip(region)
             if visible.height <= 0:
                 continue
-            selected = spec["set_id"] == self.selected_set_id
-            self._draw_panel(rect, self._color("panel2") if selected else None)
-            if selected:
-                pygame.draw.rect(self.screen, self._color("accent"), rect, 2, border_radius=12)
+            progress = entry["progress"]
+            mastered = progress["mastered"] >= progress["total"]
+            hover = not mastered and visible.collidepoint(self._mouse())
+            self._draw_panel(rect, self._color("panel2") if hover else None)
             themes = ", ".join(theme_label(t) for t in spec.get("themes_any") or []) or "Any theme"
             low, high = spec.get("rating_min"), spec.get("rating_max")
             rating = "Any rating" if low is None and high is None else f"Rating {low or 0}-{high or 'max'}"
@@ -910,30 +916,35 @@ class DesktopApp(AnalysisView):
                 color=self._color("muted"),
                 max_width=text_w,
             )
-            total = max(1, int(spec["count"]))
-            bar = pygame.Rect(rect.x + 18, rect.bottom - 18, 260, 6)
-            pygame.draw.rect(self.screen, self._color("border"), bar, border_radius=3)
-            done = bar.copy()
-            done.width = int(bar.width * min(1.0, entry["graduated"] / total))
-            if done.width:
-                pygame.draw.rect(self.screen, self._color("ok"), done, border_radius=3)
+            bar = pygame.Rect(rect.x + 18, rect.bottom - 19, 260, 8)
+            self._draw_progress_bar(bar, progress)
+            note = f"last practised {describe_day(entry['last'])}" if entry["last"] else "not started"
             self._draw_text(
-                f"{entry['graduated']}/{spec['count']} mastered  ·  {entry['sessions']} session{'' if entry['sessions'] == 1 else 's'}",
-                (bar.right + 14, bar.centery - 10),
+                f"{self._progress_text(progress)}  ·  {note}",
+                (bar.right + 14, bar.centery - 11),
                 font=self.font_tiny,
                 color=self._color("muted"),
             )
-            row_buttons = [
-                Button("Continue", (rect.right - 376, rect.y + 21, 130, 42), f"open:{spec['set_id']}", primary=True),
-                Button("Run again", (rect.right - 236, rect.y + 21, 120, 42), f"restart:{spec['set_id']}"),
-                Button("Delete", (rect.right - 106, rect.y + 21, 90, 42), f"delete:{spec['set_id']}"),
-            ]
+            set_id = spec["set_id"]
+            y_button = rect.y + 21
+            main = (rect.right - 246, y_button, 130, 42)
+            if mastered:
+                row_buttons = [Button("Practise again", main, f"restart:{set_id}", primary=True)]
+            elif not entry["last"]:
+                row_buttons = [Button("Start", main, f"open:{set_id}", primary=True)]
+            else:
+                row_buttons = [
+                    Button("Continue", (rect.right - 376, y_button, 130, 42), f"open:{set_id}", primary=True),
+                    Button("Start over", (rect.right - 236, y_button, 120, 42), f"restart:{set_id}"),
+                ]
+            row_buttons.append(Button("Delete", (rect.right - 106, rect.y + 21, 90, 42), f"delete:{set_id}"))
             for button in row_buttons:
                 self._draw_button(button)
                 hit = pygame.Rect(button.rect).clip(region)
                 if hit.height > 0:
                     buttons.append(Button(button.label, tuple(hit), button.action))
-            buttons.append(Button("", tuple(visible), f"select:{spec['set_id']}"))
+            if not mastered:
+                buttons.append(Button("", tuple(visible), f"open:{set_id}"))
         self.screen.set_clip(None)
         if content_h > region.height:
             self._draw_scrollbar(
@@ -942,18 +953,32 @@ class DesktopApp(AnalysisView):
                 region.height,
                 content_h,
             )
-        self._draw_message()
         return buttons
 
-    def _draw_scrollbar(self, track, offset, page, total) -> None:
-        import pygame
+    def _progress_text(self, progress: dict[str, int]) -> str:
+        return (
+            f"{progress['solves']} of {progress['needed']} solves  ·  "
+            f"{progress['mastered']} of {progress['total']} puzzles mastered"
+        )
 
-        pygame.draw.rect(self.screen, self._color("panel2"), track, border_radius=3)
+    def _draw_progress_bar(self, bar, progress: dict[str, int]) -> None:
+        """Show all solves, with those of mastered puzzles in green."""
+        needed = max(1, progress["needed"])
+        mastered = progress["mastered"] * progress["needed"] / max(1, progress["total"])
+        radius = bar.height // 2
+        self.screen.rect(self._color("border"), bar, border_radius=radius)
+        for amount, color in ((progress["solves"], "accent_hover"), (mastered, "ok")):
+            if amount:
+                width = max(bar.height, bar.width * min(1.0, amount / needed))
+                self.screen.rect(self._color(color), (bar.x, bar.y, width, bar.height), border_radius=radius)
+
+    def _draw_scrollbar(self, track, offset, page, total) -> None:
+
+        self.screen.rect(self._color("panel2"), track, border_radius=3)
         thumb_h = max(24, int(track.height * page / total))
         travel = track.height - thumb_h
         thumb_y = track.y + int(travel * offset / max(1, total - page))
-        pygame.draw.rect(
-            self.screen, self._color("muted"), (track.x, thumb_y, track.width, thumb_h), border_radius=3
+        self.screen.rect(self._color("muted"), (track.x, thumb_y, track.width, thumb_h), border_radius=3
         )
 
     def _ask_confirm(self, action: str, set_id: int) -> None:
@@ -962,11 +987,8 @@ class DesktopApp(AnalysisView):
             self.pending_confirm = (action, training_set)
 
     def _draw_confirm_dialog(self) -> list[Button]:
-        import pygame
 
-        overlay = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
-        overlay.fill((0, 0, 0, 150))
-        self.screen.blit(overlay, (0, 0))
+        self.screen.dim(150)
         action, training_set = self.pending_confirm
         title, body, label = CONFIRM_TEXT[action]
         x, y, w, h = CONFIRM_DIALOG
@@ -982,7 +1004,13 @@ class DesktopApp(AnalysisView):
         )
         buttons = [
             Button("Cancel", (x + w - 254, y + h - 66, 110, 44), "cancel_confirm"),
-            Button(label, (x + w - 134, y + h - 66, 110, 44), "confirm", danger=True),
+            Button(
+                label,
+                (x + w - 134, y + h - 66, 110, 44),
+                "confirm",
+                primary=action != "delete",
+                danger=action == "delete",
+            ),
         ]
         for button in buttons:
             self._draw_button(button)
@@ -1013,8 +1041,6 @@ class DesktopApp(AnalysisView):
             return
         if self.solve and self.solve.set_id == spec["set_id"]:
             self.solve = None
-        if self.selected_set_id == spec["set_id"]:
-            self.selected_set_id = None
         self.refresh_sets()
         self.set_message(f"Deleted collection '{spec['name']}'.", "success")
 
@@ -1030,6 +1056,9 @@ class DesktopApp(AnalysisView):
             self.theme_dropdown.options = build_theme_options(counts)
         self.theme_dropdown.close()
         self.theme_dropdown.set_selected(parse_theme_text(self.new_form.get("themes", "")))
+        # A new seed picks new puzzles even when the filters stay the same.
+        self.new_form["seed"] = str(random.randint(0, 999999))
+        self.new_form["name"] = unique_name(self.new_form["name"], {e["spec"]["name"] for e in self.sets})
         for name in FORM_FIELDS:
             self.editors[name].set_value(self.new_form.get(name, ""))
         self.screen_name = "new"
@@ -1079,10 +1108,8 @@ class DesktopApp(AnalysisView):
         editor = self.editors[name]
         active = self.form_focus == name
         font = self.font_small
-        pygame.draw.rect(self.screen, self._color("field"), rect, border_radius=8)
-        pygame.draw.rect(
-            self.screen,
-            self._color("accent") if active else self._color("border"),
+        self.screen.rect(self._color("field"), rect, border_radius=8)
+        self.screen.rect(self._color("accent") if active else self._color("border"),
             rect,
             2 if active else 1,
             border_radius=8,
@@ -1103,7 +1130,7 @@ class DesktopApp(AnalysisView):
             start, end = editor.selection_bounds()
             x1 = inner.x - editor.scroll_x + measure(editor.value[:start])
             x2 = inner.x - editor.scroll_x + measure(editor.value[:end])
-            pygame.draw.rect(self.screen, self._color("selection"), (x1, inner.y, x2 - x1, inner.height))
+            self.screen.rect(self._color("selection"), (x1, inner.y, x2 - x1, inner.height))
         if editor.value:
             self._draw_text(editor.value, (inner.x - editor.scroll_x, text_y), font=font)
         elif placeholder:
@@ -1111,7 +1138,7 @@ class DesktopApp(AnalysisView):
         blink_on = (pygame.time.get_ticks() - self._caret_reset) % 1000 < 550
         if active and blink_on:
             x = inner.x - editor.scroll_x + caret
-            pygame.draw.line(self.screen, self._color("text"), (x, inner.y + 2), (x, inner.bottom - 3), 2)
+            self.screen.lines(self._color("text"), [(x, inner.y + 2), (x, inner.bottom - 3)], 2)
         self.screen.set_clip(None)
 
     def _draw_new(self) -> list[Button]:
@@ -1125,7 +1152,6 @@ class DesktopApp(AnalysisView):
             ("mastery_target", "Solves in a row to master", (342, 246, 262, 42), ""),
             ("rating_min", "Minimum rating", (64, 334, 262, 42), "Any"),
             ("rating_max", "Maximum rating", (342, 334, 262, 42), "Any"),
-            ("seed", "Shuffle seed", (64, 422, 262, 42), ""),
         ]
         for name, label, rect, placeholder in fields:
             self._draw_text(label, (rect[0], rect[1] - 27), font=self.font_small, color=self._color("muted"))
@@ -1139,10 +1165,21 @@ class DesktopApp(AnalysisView):
             note, color = f"Only {matches:,} puzzles match these filters.", self._color("warn")
         else:
             note, color = f"{matches:,} puzzles match these filters.", self._color("ok")
-        self._draw_text(note, (64, 500), font=self.font_small, color=color)
+        self._draw_text(note, (64, 400), font=self.font_small, color=color)
+        target = int(self.new_form["mastery_target"] or 0)
+        solves = min(matches, wanted) * target
+        if solves:
+            times = "once" if target == 1 else f"{target} times in a row"
+            self._draw_wrapped(
+                f"You master a puzzle by solving it {times}. The whole collection takes at least "
+                f"{solves:,} solves. A mistake sets only that puzzle back to zero.",
+                (64, 432),
+                540,
+                self.font_small,
+                self._color("muted"),
+            )
 
         buttons = [
-            Button("Randomise", (342, 422, 130, 42), "random_seed"),
             Button("Create and start", (40, 620, 180, 46), "create_set", primary=True),
             Button("Back", (232, 620, 110, 46), "back_home"),
         ]
@@ -1157,10 +1194,8 @@ class DesktopApp(AnalysisView):
             color=self._color("muted"),
         )
         active = dropdown.is_open or self.form_focus == "themes"
-        pygame.draw.rect(self.screen, self._color("field"), field_rect, border_radius=8)
-        pygame.draw.rect(
-            self.screen,
-            self._color("accent") if active else self._color("border"),
+        self.screen.rect(self._color("field"), field_rect, border_radius=8)
+        self.screen.rect(self._color("accent") if active else self._color("border"),
             field_rect,
             2 if active else 1,
             border_radius=8,
@@ -1174,8 +1209,7 @@ class DesktopApp(AnalysisView):
         )
         cx, cy = field_rect.right - 22, field_rect.centery
         tip = -4 if dropdown.is_open else 4
-        pygame.draw.polygon(
-            self.screen, self._color("muted"), [(cx - 7, cy - tip), (cx + 7, cy - tip), (cx, cy + tip)]
+        self.screen.polygon(self._color("muted"), [(cx - 7, cy - tip), (cx + 7, cy - tip), (cx, cy + tip)]
         )
         buttons.append(Button("", tuple(field_rect), "theme_dropdown"))
 
@@ -1193,17 +1227,16 @@ class DesktopApp(AnalysisView):
                 buttons.append(Button(label, (x, y, w, 34), action))
                 x += w + 8
         else:
-            self._draw_text(
-                "Click to pick from the list. Puzzles with any chosen theme are included.",
+            self._draw_wrapped(
+                "Pick one or more from the list. A puzzle is included if it has any of them.",
                 (field_rect.x, field_rect.bottom + 12),
-                font=self.font_small,
-                color=self._color("muted"),
-                max_width=field_rect.width,
+                field_rect.width,
+                self.font_small,
+                self._color("muted"),
             )
         for button in buttons:
             if button.label:
                 self._draw_button(button)
-        self._draw_message()
         if dropdown.is_open:
             self._draw_dropdown()
         return buttons
@@ -1232,9 +1265,7 @@ class DesktopApp(AnalysisView):
         dropdown = self.theme_dropdown
         rects = self._dropdown_rects()
         popup = pygame.Rect(rects["popup"])
-        shadow = pygame.Surface((popup.width + 16, popup.height + 16), pygame.SRCALPHA)
-        pygame.draw.rect(shadow, (0, 0, 0, 90), shadow.get_rect(), border_radius=16)
-        self.screen.blit(shadow, (popup.x - 8, popup.y - 4))
+        self.screen.rect((0, 0, 0, 90), popup.inflate(16, 16).move(0, 4), border_radius=16)
         self._draw_panel(popup, self._color("panel2"))
         self._draw_text_input("theme_search", rects["search"], "Type to search themes")
         items = dropdown.filtered()
@@ -1244,14 +1275,14 @@ class DesktopApp(AnalysisView):
         for offset, option in enumerate(items[dropdown.scroll : dropdown.scroll + DROPDOWN_ROWS]):
             row = pygame.Rect(x, y + offset * DROPDOWN_ROW_H, w, DROPDOWN_ROW_H)
             if dropdown.scroll + offset == dropdown.highlight:
-                pygame.draw.rect(self.screen, self._color("hover"), row, border_radius=6)
+                self.screen.rect(self._color("hover"), row, border_radius=6)
             box = pygame.Rect(row.x + 8, row.centery - 9, 18, 18)
             if option.slug in dropdown.selected:
-                pygame.draw.rect(self.screen, self._color("accent"), box, border_radius=4)
+                self.screen.rect(self._color("accent"), box, border_radius=4)
                 points = [(box.x + 4, box.y + 9), (box.x + 8, box.y + 13), (box.x + 14, box.y + 5)]
-                pygame.draw.lines(self.screen, (255, 255, 255), False, points, 2)
+                self.screen.lines((255, 255, 255), points, 2)
             else:
-                pygame.draw.rect(self.screen, self._color("muted"), box, 1, border_radius=4)
+                self.screen.rect(self._color("muted"), box, 1, border_radius=4)
             text_y = row.centery - self.font_small.get_height() // 2
             self._draw_text(option.label, (row.x + 36, text_y), font=self.font_small, max_width=250)
             self._draw_text(
@@ -1306,21 +1337,16 @@ class DesktopApp(AnalysisView):
         selected = ui.selected_square
         check_square = board.king(board.turn) if board.is_check() else None
 
-        def tint(rect, rgba) -> None:
-            overlay = pygame.Surface((sq, sq), pygame.SRCALPHA)
-            overlay.fill(rgba)
-            self.screen.blit(overlay, rect.topleft)
-
         for square in chess.SQUARES:
             rect = pygame.Rect(square_to_rect(square, self._board_rect(), orientation))
             light = (chess.square_file(square) + chess.square_rank(square)) % 2 == 1
-            pygame.draw.rect(self.screen, self._color("light" if light else "dark"), rect)
+            self.screen.rect(self._color("light" if light else "dark"), rect)
             if last_move and square in (last_move.from_square, last_move.to_square):
-                tint(rect, (246, 236, 90, 120))
+                self.screen.rect((246, 236, 90, 120), rect)
             if selected == square:
-                tint(rect, (80, 170, 255, 130))
+                self.screen.rect((80, 170, 255, 130), rect)
             if check_square == square:
-                tint(rect, (235, 60, 60, 140))
+                self.screen.rect((235, 60, 60, 140), rect)
             # Coordinates sit on the left and bottom edge squares.
             label_color = self._color("dark" if light else "light")
             if rect.x == left:
@@ -1338,12 +1364,10 @@ class DesktopApp(AnalysisView):
 
         for target in {m.to_square for m in legal_moves_for_square(board, selected)}:
             rect = pygame.Rect(square_to_rect(target, self._board_rect(), orientation))
-            marker = pygame.Surface((sq, sq), pygame.SRCALPHA)
             if board.piece_at(target) is not None:
-                pygame.draw.circle(marker, (200, 50, 50, 170), (sq // 2, sq // 2), sq // 2 - 3, width=6)
+                self.screen.circle((200, 50, 50, 170), rect.center, sq // 2 - 3, 6)
             else:
-                pygame.draw.circle(marker, (20, 20, 20, 90), (sq // 2, sq // 2), sq // 6)
-            self.screen.blit(marker, rect.topleft)
+                self.screen.circle((20, 20, 20, 90), rect.center, sq // 6)
 
         if dragging:
             piece = board.piece_at(ui.drag_from)
@@ -1352,12 +1376,13 @@ class DesktopApp(AnalysisView):
                 rect.center = ui.drag_pos
                 self._draw_piece(piece, rect)
 
-        pygame.draw.rect(self.screen, self._color("border"), (left - 2, top - 2, size + 4, size + 4), 2)
+        self.screen.rect(self._color("border"), (left - 2, top - 2, size + 4, size + 4), 2)
 
     def _draw_piece(self, piece: chess.Piece, rect) -> None:
-        sprite = self.sprites.get(piece.piece_type, piece.color, rect.width)
+        real = self.screen.real_rect(rect)
+        sprite = self.sprites.get(piece.piece_type, piece.color, real.width)
         if sprite is not None:
-            self.screen.blit(sprite, rect.topleft)
+            self.screen.surface.blit(sprite, real)
             return
         # Fallback when a sprite file is missing: outlined letter.
         glyph = piece.symbol().upper()
@@ -1373,20 +1398,15 @@ class DesktopApp(AnalysisView):
         self._draw_text(glyph, rect.center, self.font_big, (250, 250, 250) if white else (25, 25, 25), center=True)
 
     def _draw_solve(self) -> list[Button]:
-        if self.solve is None:
-            self._draw_header("No session", "")
-            button = Button("Back", (40, 106, 120, 42), "back_home")
-            self._draw_button(button)
-            return [button]
+        import pygame
+
         training_set = self.db.get_set(self.solve.set_id) or {}
-        puzzle = self.solve.puzzle
-        state = self.solve.state
-        target = training_set.get("mastery_target", 1)
-        status = status_for_state(state, target)
-        meta = "No active puzzle"
-        if puzzle:
-            themes = ", ".join(theme_label(t) for t in puzzle.get("themes") or [])
-            meta = f"Puzzle {puzzle['puzzle_id']}  ·  Rating {puzzle.get('rating', '?')}  ·  {themes}"
+        solve, puzzle, state = self.solve, self.solve.puzzle, self.solve.state
+        target = int(state["mastery_target"])
+        meta = f"Rating {puzzle['rating']}"
+        if solve.awaiting_next:
+            # Shown only now, because the themes give away the idea.
+            meta += "  ·  " + ", ".join(theme_label(t) for t in puzzle["themes"])
         self._draw_header(training_set.get("name", "Collection"), meta)
         self._draw_board()
 
@@ -1394,36 +1414,30 @@ class DesktopApp(AnalysisView):
         small, muted = self.font_small, self._color("muted")
         self._draw_panel((700, 108, 540, 644))
 
-        attempts = state.get("attempts") or []
-        solved = sum(1 for a in attempts if a.get("solved"))
-        self._draw_text("Progress", (px, 122))
-        complete = mastery.is_complete(state)
-        # After an attempt the queue has advanced, but its puzzle is still on screen.
-        position = status["position"] - int(self.solve.awaiting_next and not complete)
-        lines = [
-            f"Puzzle {position} of {status['queue_total']}  ·  {status['graduated']} mastered",
-            f"{solved} solved  ·  {len(attempts) - solved} failed",
-        ]
-        if puzzle:
-            streak = state.get("progress", {}).get(puzzle["puzzle_id"], {}).get("correct_streak", 0)
-            lines.append(f"This puzzle: {streak} of {target} solves in a row")
-        for index, line in enumerate(lines):
-            self._draw_text(line, (px, 154 + index * 25), font=small, color=muted, max_width=width)
+        progress = mastery.overall_progress(state["progress"].values(), target, len(state["progress"]))
+        self._draw_text("Progress", (px, 118))
+        self._draw_progress_bar(pygame.Rect(px, 152, width, 12), progress)
+        self._draw_text(self._progress_text(progress), (px, 172), font=small, color=muted, max_width=width)
+        streak = min(target, state["progress"][puzzle["puzzle_id"]]["correct_streak"])
+        label = self._draw_text("This puzzle", (px, 200), font=small, color=muted)
+        x = label.right + 18
+        if target <= 10:
+            for index in range(target):
+                filled = index < streak
+                self.screen.circle(self._color("ok" if filled else "muted"), (x, 213), 7, 0 if filled else 2)
+                x += 22
+        self._draw_text(f"{streak} of {target} in a row", (x, 200), font=small, color=muted)
 
-        side = "Your move"
-        if puzzle and board_orientation_for_puzzle(puzzle) == chess.WHITE:
-            side = "White to move"
-        elif puzzle:
-            side = "Black to move"
+        white = board_orientation_for_puzzle(puzzle) == chess.WHITE
         kinds = {"success": "ok", "error": "err"}
-        title = self.solve.feedback_title
-        if not title or title == "Your move":
-            title = side
         self._draw_text(
-            title, (px, 252), font=self.font_mid, color=self._color(kinds.get(self.solve.feedback_kind, "text"))
+            solve.feedback_title or ("White to move" if white else "Black to move"),
+            (px, 252),
+            font=self.font_mid,
+            color=self._color(kinds.get(solve.feedback_kind, "text")),
         )
         self._draw_wrapped(
-            self.solve.feedback_detail or "Click or drag a piece. Legal destinations are marked.",
+            solve.feedback_detail or "Find the best move. Click or drag a piece.",
             (px, 292),
             width,
             small,
@@ -1431,32 +1445,30 @@ class DesktopApp(AnalysisView):
         )
 
         self._draw_text("Moves", (px, 386))
-        entries = self.solve.move_entries or (
-            move_list_entries(puzzle, state.get("player_moves") or []) if puzzle else []
-        )
-        self._draw_wrapped("  ".join(e["san"] for e in entries) or "None yet", (px, 416), width, small, muted)
+        played = [entry["uci"] for entry in solve.move_entries]
+        self._draw_wrapped(numbered_line(chess.Board(puzzle["fen"]), played), (px, 416), width, small, muted)
 
-        if self.solve.show_solution and puzzle:
+        if solve.show_solution:
             self._draw_text("Solution", (px, 506), color=self._color("warn"))
-            # SAN of the full remaining line, including the opponent's replies.
-            line = solution_san(puzzle)[2 * self.solve.solution_reveal_from + 1 :]
-            self._draw_wrapped("  ".join(line), (px, 536), width, small, self._color("text"))
+            line = position_after_correct_moves(puzzle, solve.solution_reveal_from)
+            rest = puzzle["moves_uci"][2 * solve.solution_reveal_from + 1 :]
+            self._draw_wrapped(numbered_line(line, rest), (px, 536), width, small, self._color("text"))
 
         buttons = [
-            Button("Back", (px, 690, 90, 44), "back_home"),
-            Button("Stats", (px + 100, 690, 90, 44), "stats"),
-            Button("Restart run", (px + 200, 690, 126, 44), f"restart:{self.solve.set_id}"),
+            Button("Collections", (px, 684, 130, 44), "back_home"),
+            Button("Stats", (px + 140, 684, 90, 44), "stats"),
         ]
-        if self.solve.awaiting_next or complete:
-            label = "Summary" if complete else "Next puzzle"
-            buttons.append(Button(label, (px + 342, 690, 150, 44), "next", primary=True))
-        if self.solve.awaiting_next:
-            buttons.append(Button("Report puzzle", (px + 200, 636, 132, 44), "report_puzzle"))
-            buttons.append(Button("Analyze", (px + 342, 636, 150, 44), "analyze"))
+        if solve.awaiting_next:
+            label = "Finish" if mastery.is_complete(state) else "Next puzzle"
+            buttons += [
+                Button("Report puzzle", (px, 630, 130, 44), "report_puzzle"),
+                Button("Analyze", (px + 342, 630, 150, 44), "analyze"),
+                Button(label, (px + 342, 684, 150, 44), "next", primary=True),
+            ]
+            self._draw_text("or press Enter", (px + 417, 739), font=self.font_tiny, color=muted, center=True)
         for button in buttons:
             self._draw_button(button)
-        self._draw_message()
-        if self.solve.pending_promotion and puzzle and state.get("board_fen"):
+        if solve.pending_promotion:
             self._draw_promotion_overlay()
         return buttons
 
@@ -1481,141 +1493,99 @@ class DesktopApp(AnalysisView):
     def _draw_promotion_overlay(self):
         import pygame
 
-        overlay = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
-        overlay.fill((0, 0, 0, 130))
-        self.screen.blit(overlay, (0, 0))
+        self.screen.dim(130)
         self._draw_panel((165, 346, 390, 154), self._color("panel2"))
         self._draw_text("Promote to", (360, 372), center=True)
         board = self.current_board()
         color = board.turn if board else chess.WHITE
         for piece_type, raw in self._promotion_rects().items():
             rect = pygame.Rect(raw)
-            hover = rect.collidepoint(pygame.mouse.get_pos())
-            pygame.draw.rect(self.screen, self._color("light" if hover else "dark"), rect, border_radius=8)
+            hover = rect.collidepoint(self._mouse())
+            self.screen.rect(self._color("light" if hover else "dark"), rect, border_radius=8)
             self._draw_piece(chess.Piece(piece_type, color), rect)
 
-    # ---------------------- summary and stats ----------------------
-    def _draw_tiles(self, tiles: list[tuple[str, str]], y: int) -> None:
-        gap = 16
-        width = (1200 - gap * (len(tiles) - 1)) // len(tiles)
-        for index, (label, value) in enumerate(tiles):
-            x = 40 + index * (width + gap)
-            self._draw_panel((x, y, width, 92))
-            self._draw_text(label, (x + 18, y + 12), font=self.font_small, color=self._color("muted"), max_width=width - 30)
-            self._draw_text(value, (x + 18, y + 42), font=self.font_mid, max_width=width - 30)
-
+    # ---------------------- summary ----------------------
     def _draw_summary(self) -> list[Button]:
-        if not self.summary:
-            self._draw_header("Session summary", "No summary available.")
-            buttons = [Button("Back", (40, 106, 120, 42), "back_home")]
-        else:
-            summary = self.summary["summary"]
-            tset = self.summary.get("training_set") or {}
-            self._draw_header("Session complete", tset.get("name", ""))
-            self._draw_tiles(
-                [
-                    ("Solved", f"{summary.get('solved', 0)} of {summary.get('puzzles_attempted', 0)}"),
-                    ("Accuracy", f"{summary.get('accuracy', 0.0) * 100:.0f}%"),
-                    ("Time", format_duration_ms(summary.get("duration_ms"))),
-                    ("Puzzles mastered", str(len(self.summary.get("graduated") or []))),
-                ],
-                110,
-            )
-            set_id = summary.get("set_id")
-            buttons = [
-                Button("Next session", (40, 230, 150, 44), f"open:{set_id}", primary=True),
-                Button("Run again", (202, 230, 130, 44), f"restart:{set_id}"),
-                Button("Stats", (344, 230, 100, 44), "stats"),
-                Button("Back to collections", (456, 230, 190, 44), "back_home"),
-            ]
-        for button in buttons:
-            self._draw_button(button)
-        self._draw_message()
-        return buttons
-
-    def _draw_stats(self) -> list[Button]:
-        import pygame
-
-        snap = self.stats_snapshot or {}
-        small, muted = self.font_small, self._color("muted")
-        self._draw_header("Stats", f"{snap.get('total_attempts', 0)} attempts so far")
-        fastest = snap.get("fastest_solve_ms")
+        summary = self.summary["summary"]
+        tset = self.summary.get("training_set") or {}
+        set_id = summary.get("set_id")
+        self._draw_header("Collection mastered", tset.get("name", ""))
         self._draw_tiles(
             [
-                ("Solved", f"{snap.get('total_solved', 0)} of {snap.get('total_attempts', 0)}"),
-                ("Accuracy", f"{snap.get('overall_accuracy', 0.0) * 100:.0f}%"),
-                ("Day streak", f"{snap.get('current_daily_streak', 0)} (best {snap.get('longest_daily_streak', 0)})"),
-                ("Best solve streak", str(snap.get("longest_solve_streak", 0))),
-                ("Fastest solve", format_duration_ms(fastest) if fastest is not None else "-"),
+                ("Puzzles mastered", str(self.summary["mastered"])),
+                ("Correct attempts", f"{summary['solved']} of {summary['puzzles_attempted']}"),
+                ("Accuracy", f"{summary['accuracy'] * 100:.0f}%"),
+                ("Solving time", format_duration_ms(summary["duration_ms"])),
             ],
-            104,
+            110,
         )
-
-        def bucket_text(bucket) -> str:
-            return f"{bucket['solved']}/{bucket['attempts']}  ({bucket['accuracy'] * 100:.0f}%)"
-
-        by_theme = sorted((snap.get("by_theme") or {}).items(), key=lambda kv: (-kv[1]["attempts"], kv[0]))
-        columns = [
-            ("Most practised themes", [(theme_label(t), bucket_text(b)) for t, b in by_theme if b["attempts"]]),
-            ("By rating", [(band, bucket_text(b)) for band, b in (snap.get("by_rating_band") or {}).items()]),
-            (
-                "Recent sessions",
-                [
-                    (f"Session {s['session_id']}", f"{s['solved']}/{s['puzzles_attempted']}  ({s['accuracy'] * 100:.0f}%)")
-                    for s in self.stats_sessions
-                ],
-            ),
+        buttons = [
+            Button("Back to collections", (40, 224, 190, 44), "back_home", primary=True),
+            Button("Practise again", (242, 224, 150, 44), f"restart:{set_id}"),
+            Button("Stats", (404, 224, 100, 44), "stats"),
         ]
-        for index, (title, rows) in enumerate(columns):
-            x = 40 + index * 405
-            self._draw_panel((x, 212, 390, 256))
-            self._draw_text(title, (x + 18, 222))
-            for row, (label, value) in enumerate(rows[:8] or [("Nothing yet", "")]):
-                y = 256 + row * 25
-                self._draw_text(label, (x + 18, y), font=small, color=muted, max_width=210)
-                self._draw_text(value, (x + 372 - small.size(value)[0], y), font=small)
-
-        self._draw_panel((40, 484, 1200, 292))
-        self._draw_text("Puzzle history", (58, 494))
-        back = Button("Back", (1130, 28, 110, 42), "back_home")
-        self._draw_button(back)
-        buttons = [back]
-        if not self.history_ids:
-            self._draw_text("Puzzles you attempt will show up here.", (58, 530), font=small, color=muted)
-        for index, pid in enumerate(self.history_ids[:24]):
-            button = Button(pid, (58 + (index % 12) * 97, 530 + (index // 12) * 38, 90, 32), f"history:{pid}")
+        for button in buttons:
             self._draw_button(button)
-            if self.history_puzzle and self.history_puzzle["puzzle_id"] == pid:
-                pygame.draw.rect(self.screen, self._color("accent"), button.rect, 2, border_radius=8)
-            buttons.append(button)
-        if self.history_puzzle and self.history_record:
-            rec = self.history_record
+        hardest = self.summary["hardest"]
+        self._draw_panel((40, 292, 1200, 314))
+        if hardest:
+            self._draw_text("Hardest for you", (58, 304))
             self._draw_text(
-                f"Puzzle {self.history_puzzle['puzzle_id']}  ·  Rating {self.history_puzzle.get('rating')}  ·  "
-                f"{rec['solved']} of {rec['attempts']} solved",
-                (58, 614),
-                font=small,
+                "Click a puzzle to review it.", (230, 307), font=self.font_small, color=self._color("muted")
             )
-            for row, item in enumerate(reversed(rec.get("history", [])[-5:])):
-                when = str(item.get("occurred_at", "")).replace("T", " ").rstrip("Z")
-                self._draw_text(
-                    f"{when}   {'Solved' if item.get('solved') else 'Failed'}   "
-                    f"{format_duration_ms(item.get('duration_ms'))}   {' '.join(item.get('moves_played') or [])}",
-                    (58, 642 + row * 25),
-                    font=small,
-                    color=muted,
-                    max_width=1160,
-                )
-        self._draw_message()
+            buttons += self._draw_cards(hardest, 346)
+        else:
+            self._draw_text(
+                "A perfect run: you solved every puzzle without a mistake.",
+                (640, 449),
+                color=self._color("muted"),
+                center=True,
+            )
         return buttons
 
     def _draw_message(self):
-        if not self.message:
+        """Show the latest message for a few seconds at the bottom of the window."""
+        import pygame
+
+        if not self.message or time.monotonic() > self._message_until:
             return
-        color = self._color({"error": "err", "success": "ok"}.get(self.message_kind, "warn"))
-        self._draw_text(self.message, (40, self.height - 34), font=self.font_small, color=color, max_width=1200)
+        color = self._color({"error": "err", "success": "ok"}.get(self.message_kind, "text"))
+        text = fit_text(self.message, 1100, lambda t: self.font_small.size(t)[0])
+        pill = pygame.Rect(0, 0, self.font_small.size(text)[0] + 40, 36)
+        pill.center = (self.width // 2, self.height - 30)
+        self.screen.rect(self._color("panel2"), pill, border_radius=18)
+        self.screen.rect(self._color("border"), pill, 1, border_radius=18)
+        self._draw_text(text, pill.center, font=self.font_small, color=color, center=True)
+
+    def _draw_fullscreen_button(self) -> Button:
+        import pygame
+
+        rect = pygame.Rect(1196, 26, 44, 40)
+        hover = rect.collidepoint(self._mouse())
+        self.screen.rect(self._color("hover" if hover else "panel2"), rect, border_radius=8)
+        self.screen.rect(self._color("border"), rect, 1, border_radius=8)
+        # Corner brackets point outwards, or inwards when full screen is on.
+        near, far = (4, 9) if self.fullscreen else (9, 4)
+        for dx in (-1, 1):
+            for dy in (-1, 1):
+                x, y = rect.centerx + dx * near, rect.centery + dy * near
+                self.screen.lines(
+                    self._color("text"), [(rect.centerx + dx * far, y), (x, y), (x, rect.centery + dy * far)], 2
+                )
+        return Button("", tuple(rect), "fullscreen")
+
+    def _review_puzzle(self, puzzle_id: str) -> None:
+        """Open a past puzzle, with the latest attempt as "Your moves"."""
+        puzzle = self.db.get_puzzle(puzzle_id)
+        if puzzle is None:
+            return
+        last = self.puzzle_attempts[puzzle_id][-1]
+        moves = last["moves_played"]
+        replies = len(moves) - (0 if last["solved"] else 1)
+        self._start_analysis(puzzle, move_list_entries(puzzle, moves, replies_after=replies))
 
     def _draw(self):
+        self._sync_canvas()
         self._text_rects = {}
         screens = {
             "home": self._draw_home,
@@ -1626,6 +1596,8 @@ class DesktopApp(AnalysisView):
             "analysis": self._draw_analysis,
         }
         self._active_buttons = screens[self.screen_name]()
+        self._active_buttons.append(self._draw_fullscreen_button())
+        self._draw_message()
         if self.pending_confirm:
             # The dialog is modal: only its buttons stay active.
             self._active_buttons = self._draw_confirm_dialog()
@@ -1634,6 +1606,9 @@ class DesktopApp(AnalysisView):
     def _handle_event(self, event) -> None:
         import pygame
 
+        self._sync_canvas()
+        # Clicks arrive in window pixels, while all screens use layout coordinates.
+        pos = self.screen.layout_point(event.pos) if hasattr(event, "pos") else None
         if event.type == pygame.QUIT:
             self.running = False
         elif event.type == pygame.KEYDOWN:
@@ -1642,14 +1617,14 @@ class DesktopApp(AnalysisView):
             self._handle_text(event.text)
         elif event.type == pygame.MOUSEBUTTONDOWN:
             if event.button == 1:
-                self._handle_click(event.pos)
+                self._handle_click(pos)
             elif event.button in (4, 5):
                 self._handle_wheel(-1 if event.button == 4 else 1)
         elif event.type == pygame.MOUSEBUTTONUP:
             if event.button == 1:
-                self._handle_mouse_up(event.pos)
+                self._handle_mouse_up(pos)
         elif event.type == pygame.MOUSEMOTION:
-            self._handle_mouse_motion(event.pos)
+            self._handle_mouse_motion(pos)
 
     def _handle_wheel(self, direction: int) -> None:
         if self.screen_name == "new" and self.theme_dropdown.is_open:
@@ -1793,6 +1768,9 @@ class DesktopApp(AnalysisView):
     def _handle_key(self, event):
         import pygame
 
+        if event.key == pygame.K_F11 or (event.key == pygame.K_RETURN and event.mod & pygame.KMOD_ALT):
+            self.toggle_fullscreen()
+            return
         if self.pending_confirm:
             if event.key == pygame.K_ESCAPE:
                 self.pending_confirm = None
@@ -1806,8 +1784,12 @@ class DesktopApp(AnalysisView):
         if event.key == pygame.K_ESCAPE:
             if self.screen_name == "solve" and self.solve and self.solve.pending_promotion:
                 self.solve.pending_promotion = None
+            elif self.screen_name == "stats":
+                self._leave_stats()
             elif self.screen_name != "home":
                 self._handle_action("back_home")
+            elif self.fullscreen:
+                self.toggle_fullscreen()
         elif (
             self.screen_name == "solve"
             and event.key in (pygame.K_RETURN, pygame.K_KP_ENTER)
@@ -1903,9 +1885,6 @@ class DesktopApp(AnalysisView):
             self.refresh_sets()
             self.set_message("")
             self.screen_name = "home"
-        elif name == "random_seed":
-            self.editors["seed"].set_value(str(random.randint(0, 999999)))
-            self._sync_form()
         elif name == "create_set":
             self.create_collection()
         elif name == "theme_dropdown":
@@ -1935,12 +1914,10 @@ class DesktopApp(AnalysisView):
             if self.screen_name == "analysis":
                 self._leave_analysis()
             self.advance_after_attempt()
-        elif name == "select":
-            self.selected_set_id = int(arg)
         elif name == "open":
             self.open_set(int(arg))
         elif name == "restart":
-            if self.db.get_attempts(int(arg)):
+            if any(p["attempts"] for p in self.db.get_progress(int(arg))):
                 self._ask_confirm("restart", int(arg))
             else:
                 self.restart_set(int(arg))
@@ -1950,8 +1927,32 @@ class DesktopApp(AnalysisView):
             self.pending_confirm = None
         elif name == "confirm":
             self._run_confirmed()
-        elif name == "history":
-            self.load_history(arg)
+        elif name == "stats_back":
+            self._leave_stats()
+        elif name == "cards":
+            self.cards_missed_only = arg == "missed"
+            self.cards_page = 0
+        elif name == "cards_page":
+            self.cards_page = int(arg)
+        elif name == "review":
+            self._review_puzzle(arg)
+        elif name == "fullscreen":
+            self.toggle_fullscreen()
+
+
+def display_scale() -> float:
+    """Return the Windows display scaling, for example 1.5 for 150%."""
+    if sys.platform != "win32":
+        return 1.0
+    import ctypes
+
+    return max(1.0, ctypes.windll.user32.GetDpiForSystem() / 96)
+
+
+def initial_window_size(desktop: tuple[int, int], scale: float) -> tuple[int, int]:
+    """Fit the layout on the desktop, leaving room for the taskbar and title bar."""
+    scale = min(scale, desktop[0] * 0.95 / WIDTH, desktop[1] * 0.88 / HEIGHT)
+    return round(WIDTH * scale), round(HEIGHT * scale)
 
 
 def ui_font(size: int, *, bold: bool = False) -> Any:

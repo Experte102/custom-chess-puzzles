@@ -11,7 +11,7 @@ import pytest
 os.environ["SDL_VIDEODRIVER"] = "dummy"
 pygame = pytest.importorskip("pygame")
 
-from chess_puzzles.core import validation
+from chess_puzzles.core import mastery, validation
 from chess_puzzles.desktop import app as desktop_app
 from chess_puzzles.desktop.analysis import AnalysisState
 from chess_puzzles.desktop.app import (
@@ -64,7 +64,7 @@ def type_text(app, text):
 
 def click(app, pos):
     for kind in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
-        app._handle_event(pygame.event.Event(kind, button=1, pos=pos))
+        app._handle_event(pygame.event.Event(kind, button=1, pos=app.screen.point(pos)))
     app._draw()
 
 
@@ -168,11 +168,11 @@ def test_drag_correct_move(app, black):
         pygame.Rect(square_to_rect(s, app._board_rect(), want))
         for s in (solution.from_square, solution.to_square)
     ]
-    app._handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=rects[0].center))
-    app._handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=rects[1].center))
+    app._handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=app.screen.point(rects[0].center)))
+    app._handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=app.screen.point(rects[1].center)))
     app._draw()
-    app._handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=rects[1].center))
-    assert app.solve.feedback_title in ("Solved", "Correct so far")
+    app._handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=app.screen.point(rects[1].center)))
+    assert app.solve.feedback_title in ("Solved", "Good move")
 
 
 @pytest.mark.parametrize("orientation", [chess.WHITE, chess.BLACK])
@@ -204,10 +204,10 @@ def test_board_highlight_matches_piece_square_for_black(app):
     rect = pygame.Rect(square_to_rect(square, app._board_rect(), chess.BLACK))
     corner = (rect.right - 3, rect.y + 3)
     app._draw()
-    before = app.screen.get_at(corner)
+    before = app.screen.surface.get_at(app.screen.point(corner))
     app.solve.selected_square = square
     app._draw()
-    assert app.screen.get_at(corner) != before
+    assert app.screen.surface.get_at(app.screen.point(corner)) != before
 
 
 def test_editor_word_delete_selection_and_limits():
@@ -257,7 +257,6 @@ def test_delete_collection_asks_then_removes_only_that_set(app):
     click_button(app, f"delete:{doomed}")
     click_button(app, "confirm")
     assert [entry["spec"]["set_id"] for entry in app.sets] == [kept]
-    assert app.selected_set_id == kept
     connection = app.db._require_connection()
     for table in ("attempts", "sessions", "progress"):
         owners = {row[0] for row in connection.execute(f"SELECT set_id FROM {table}")}
@@ -266,22 +265,25 @@ def test_delete_collection_asks_then_removes_only_that_set(app):
     assert app.db.find_puzzles({"count": 1, "seed": 0})
 
 
-def test_restart_asks_only_when_there_is_progress_to_lose(app):
+def test_starting_over_asks_and_keeps_past_results(app):
     start_set(app)
     set_id = app.solve.set_id
-    click_button(app, f"restart:{set_id}")
-    assert app.pending_confirm is None
+    key(app, pygame.K_ESCAPE)
+    actions = [b.action for b in app._active_buttons]
+    assert f"open:{set_id}" in actions
+    assert f"restart:{set_id}" not in actions  # nothing to start over yet
 
+    click_button(app, f"open:{set_id}")
     app.play_move(wrong_move(app))
-    app._draw()
+    key(app, pygame.K_ESCAPE)
     click_button(app, f"restart:{set_id}")
     click_button(app, "cancel_confirm")
-    assert len(app.db.get_attempts(set_id)) == 1
+    assert any(p["attempts"] for p in app.db.get_progress(set_id))
     click_button(app, f"restart:{set_id}")
     click_button(app, "confirm")
-    assert app.db.get_attempts(set_id) == []
+    assert app.db.get_progress(set_id) == []
+    assert len(app.db.get_attempts(set_id)) == 1
     assert app.screen_name == "solve"
-
 
 def open_analysis(app):
     start_set(app)
@@ -370,3 +372,173 @@ def test_feedback_link_is_copied_when_the_browser_fails(app, monkeypatch):
     click_button(app, "feedback")
     assert "template=feedback.yml" in copied[0]
     assert app.message_kind == "error"
+
+
+def solve_puzzle(app):
+    """Play the whole solution of the current puzzle."""
+    puzzle = app.solve.puzzle
+    for uci in puzzle["moves_uci"][1::2]:
+        app.play_move(chess.Move.from_uci(uci))
+    app._draw()
+
+
+def run_progress(app):
+    state = app.solve.state
+    return mastery.overall_progress(state["progress"].values(), state["mastery_target"], len(state["progress"]))
+
+
+def test_progress_grows_with_every_solve_and_its_total_is_fixed(app):
+    start_set(app, "2")
+    app._draw()
+    assert run_progress(app) == {"solves": 0, "needed": 6, "mastered": 0, "total": 2}
+    seen = []
+    while not mastery.is_complete(app.solve.state):
+        solve_puzzle(app)
+        progress = run_progress(app)
+        assert progress["needed"] == 6
+        seen.append(progress["solves"])
+        click_button(app, "next")
+        app._draw()
+    assert seen == [1, 2, 3, 4, 5, 6]
+    assert app.screen_name == "summary"
+
+    set_id = app.sets[0]["spec"]["set_id"]
+    click_button(app, "back_home")
+    assert app.sets[0]["progress"]["mastered"] == 2
+    assert f"open:{set_id}" not in [b.action for b in app._active_buttons]
+    app.open_set(set_id)  # must not lead to an empty board
+    assert app.screen_name == "home"
+
+
+def test_a_mistake_takes_back_only_that_puzzles_solves(app):
+    start_set(app, "2")
+    for _ in range(3):
+        solve_puzzle(app)
+        app.advance_after_attempt()
+    assert run_progress(app)["solves"] == 3
+    app.play_move(wrong_move(app))
+    assert run_progress(app)["solves"] == 2
+
+
+def test_review_time_is_not_solving_time(app, monkeypatch):
+    clock = ["2026-01-01T10:00:00Z"]
+    monkeypatch.setattr(desktop_app, "utc_now", lambda: clock[0])
+    start_set(app)
+    clock[0] = "2026-01-01T10:00:05Z"
+    app.play_move(wrong_move(app))
+    clock[0] = "2026-01-01T11:00:00Z"
+    app.advance_after_attempt()
+    clock[0] = "2026-01-01T11:00:07Z"
+    app.play_move(wrong_move(app))
+    assert [a["duration_ms"] for a in app.db.get_attempts()] == [5000, 7000]
+
+
+def test_recent_puzzles_open_for_review_and_can_show_only_misses(app):
+    start_set(app)
+    missed = app.solve.puzzle["puzzle_id"]
+    app.play_move(wrong_move(app))
+    app.advance_after_attempt()
+    solved = app.solve.puzzle["puzzle_id"]
+    solve_puzzle(app)
+    click_button(app, "stats")
+    reviews = [b.action for b in app._active_buttons if b.action.startswith("review:")]
+    assert reviews == [f"review:{solved}", f"review:{missed}"]
+    click_button(app, "cards:missed")
+    click_button(app, f"review:{missed}")
+    assert app.screen_name == "analysis"
+    assert set(app.analysis.lines) == {"solution", "played"}
+    key(app, pygame.K_RETURN)  # there is no next puzzle to go to
+    assert app.screen_name == "analysis"
+    key(app, pygame.K_ESCAPE)
+    assert app.screen_name == "stats"
+    key(app, pygame.K_ESCAPE)
+    assert app.screen_name == "solve"
+    assert app.solve.awaiting_next
+
+
+def test_stats_pages(app):
+    start_set(app, "8")
+    for _ in range(8):
+        app.play_move(wrong_move(app))
+        app.advance_after_attempt()
+    app._draw()
+    click_button(app, "stats")
+    click_button(app, "cards_page:1")
+    assert sum(b.action.startswith("review:") for b in app._active_buttons) == 2
+    assert next(b for b in app._active_buttons if b.label == "Older").enabled is False
+
+
+def test_messages_disappear(app, monkeypatch):
+    app.set_message("Hello")
+    background = app.screen.surface.get_at(app.screen.point((640, 775)))
+    app._draw()
+    assert app.screen.surface.get_at(app.screen.point((640, 775))) != background
+    monkeypatch.setattr(desktop_app.time, "monotonic", lambda: app._message_until + 1)
+    app._draw()
+    assert app.screen.surface.get_at(app.screen.point((640, 775))) == background
+
+
+def test_themes_are_hidden_until_the_attempt(app, monkeypatch):
+    drawn = []
+    monkeypatch.setattr(app, "_draw_header", lambda title, subtitle: drawn.append(subtitle))
+    start_set(app)
+    rating = f"Rating {app.solve.puzzle['rating']}"
+    assert drawn[-1] == rating
+    app.play_move(wrong_move(app))
+    app._draw()
+    assert drawn[-1].startswith(f"{rating}  ·  ")
+
+
+def test_new_collections_get_new_puzzles_and_names(app):
+    click_button(app, "new")
+    first = dict(app.new_form)
+    app.create_collection()
+    app._handle_action("back_home")
+    app._handle_action("new")
+    assert app.new_form["name"] == f"{first['name']} 2"
+    assert app.new_form["seed"] != first["seed"]
+
+
+def test_collection_is_never_larger_than_its_matches(app):
+    app.new_form.update(count="5000", rating_min="2100", rating_max="", themes="mateIn2")
+    app.create_collection()
+    spec = app.sets[0]["spec"]
+    assert 0 < spec["count"] < 5000
+    assert spec["count"] == len(app.solve.state["progress"])
+
+
+@pytest.mark.parametrize("size", [(1920, 1200), (1366, 700), (700, 900)])
+def test_clicks_match_the_board_at_any_window_size(app, size):
+    app._window_size = size
+    app._open_window()
+    start_set(app)
+    board = app.current_board()
+    square = next(m.from_square for m in board.legal_moves)
+    rect = pygame.Rect(square_to_rect(square, app._board_rect(), app._orientation()))
+    for corner in ((rect.x + 2, rect.y + 2), (rect.right - 3, rect.bottom - 3)):
+        app.solve.selected_square = None
+        click(app, corner)
+        assert app.solve.selected_square == square
+
+
+def test_fullscreen_toggles_and_is_remembered(app):
+    size = app.screen.window_size
+    key(app, pygame.K_F11)
+    assert app.fullscreen
+    assert app.screen.window_size == pygame.display.get_desktop_sizes()[0]
+    assert DesktopApp(app.db_path).fullscreen
+    key(app, pygame.K_ESCAPE)  # on the home screen
+    assert not app.fullscreen
+    assert app.screen.window_size == size
+    click_button(app, "fullscreen")
+    assert app.fullscreen
+    app._handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN, mod=pygame.KMOD_ALT, unicode=""))
+    assert not app.fullscreen
+
+
+@pytest.mark.parametrize(
+    ("desktop", "scale", "expected"),
+    [((1920, 1200), 1.0, (1280, 820)), ((3840, 2160), 1.5, (1920, 1230)), ((1366, 768), 1.0, (1055, 676))],
+)
+def test_initial_window_fits_the_desktop(desktop, scale, expected):
+    assert desktop_app.initial_window_size(desktop, scale) == expected

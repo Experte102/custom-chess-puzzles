@@ -7,7 +7,7 @@ import logging
 import random
 import sqlite3
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -367,17 +367,24 @@ class Database:
 
     def save_progress(self, progress: dict) -> None:
         """Insert or replace progress for one puzzle in one set."""
-        record = {
-            "set_id": int(progress["set_id"]),
-            "puzzle_id": progress["puzzle_id"],
-            "correct_streak": int(progress.get("correct_streak", 0)),
-            "graduated": int(bool(progress.get("graduated", False))),
-            "attempts": int(progress.get("attempts", 0)),
-            "last_attempt_at": progress.get("last_attempt_at"),
-        }
+        self.save_progress_many([progress])
+
+    def save_progress_many(self, items: Iterable[dict]) -> None:
+        """Insert or replace progress records in a single transaction."""
+        records = [
+            {
+                "set_id": int(progress["set_id"]),
+                "puzzle_id": progress["puzzle_id"],
+                "correct_streak": int(progress.get("correct_streak", 0)),
+                "graduated": int(bool(progress.get("graduated", False))),
+                "attempts": int(progress.get("attempts", 0)),
+                "last_attempt_at": progress.get("last_attempt_at"),
+            }
+            for progress in items
+        ]
         connection = self._require_connection()
         with connection:
-            connection.execute(
+            connection.executemany(
                 """
                 INSERT INTO progress (
                     set_id, puzzle_id, correct_streak, graduated, attempts,
@@ -392,11 +399,9 @@ class Database:
                     attempts = excluded.attempts,
                     last_attempt_at = excluded.last_attempt_at
                 """,
-                record,
+                records,
             )
-        logger.debug(
-            "Saved progress set=%s puzzle=%s", record["set_id"], record["puzzle_id"]
-        )
+        logger.debug("Saved progress of %d puzzles", len(records))
 
     @staticmethod
     def _progress_from_row(row: sqlite3.Row) -> dict:
