@@ -20,6 +20,7 @@ from chess_puzzles.core import stats as stats_core
 from chess_puzzles.data.repository import Database
 from chess_puzzles.desktop.analysis import AnalysisState, AnalysisView
 from chess_puzzles.desktop.engine import EngineAnalyzer
+from chess_puzzles.desktop.feedback import feedback_url, open_url, puzzle_report_url
 from chess_puzzles.desktop.sprites import SPRITES_DIR, PieceSprites, sprite_filename
 from chess_puzzles.desktop.widgets import (
     Button,
@@ -865,7 +866,8 @@ class DesktopApp(AnalysisView):
         buttons = [
             Button("New collection", (40, 106, 170, 42), "new", primary=True),
             Button("Stats", (222, 106, 110, 42), "stats"),
-            Button("Quit", (344, 106, 100, 42), "quit"),
+            Button("Send feedback", (344, 106, 150, 42), "feedback"),
+            Button("Quit", (506, 106, 100, 42), "quit"),
         ]
         for button in buttons:
             self._draw_button(button)
@@ -985,6 +987,13 @@ class DesktopApp(AnalysisView):
         for button in buttons:
             self._draw_button(button)
         return buttons
+
+    def _open_feedback(self, url: str) -> None:
+        if open_url(url):
+            self.set_message("Opened GitHub in your browser. Nothing is sent until you submit it.")
+        else:
+            clipboard_put(url)
+            self.set_message("Could not open your browser. The link was copied instead.", "error")
 
     def _run_confirmed(self) -> None:
         if self.pending_confirm is None:
@@ -1442,6 +1451,7 @@ class DesktopApp(AnalysisView):
             label = "Summary" if complete else "Next puzzle"
             buttons.append(Button(label, (px + 342, 690, 150, 44), "next", primary=True))
         if self.solve.awaiting_next:
+            buttons.append(Button("Report puzzle", (px + 200, 636, 132, 44), "report_puzzle"))
             buttons.append(Button("Analyze", (px + 342, 636, 150, 44), "analyze"))
         for button in buttons:
             self._draw_button(button)
@@ -1906,6 +1916,12 @@ class DesktopApp(AnalysisView):
         elif name == "theme_clear":
             self.theme_dropdown.clear()
             self._sync_form()
+        elif name == "feedback":
+            self._open_feedback(feedback_url())
+        elif name == "report_puzzle":
+            if self.solve and self.solve.awaiting_next and self.solve.puzzle:
+                moves = self.solve.state["attempts"][-1]["moves_played"]
+                self._open_feedback(puzzle_report_url(self.solve.puzzle["puzzle_id"], moves))
         elif name == "analyze":
             self._open_analysis()
         elif name == "analysis_back":

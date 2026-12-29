@@ -1,0 +1,29 @@
+# The app fills in every field except "details"; keep these ids in sync with desktop/feedback.py.
+name: Puzzle report
+description: Report a wrong or confusing puzzle
+body:
+  - type: input
+    id: puzzle
+    attributes:
+      label: Puzzle
+      description: ID or Lichess link
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What is wrong with it?
+    validations:
+      required: true
+  - type: input
+    id: moves
+    attributes:
+      label: Moves you played
+  - type: input
+    id: version
+    attributes:
+      label: App version
+  - type: input
+    id: system
+    attributes:
+      label: System

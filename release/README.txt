@@ -27,6 +27,11 @@ Analyze needs the free Stockfish engine, which is not included. Download it
 from https://stockfishchess.org/download/ and put the extracted program in the
 "engine" folder inside .chess_puzzles.
 
+Feedback
+--------
+Send feedback and Report puzzle open a GitHub page in your browser. Nothing is
+sent until you submit it there.
+
 Licenses
 --------
 Chess Puzzles is free software under the GNU GPL, version 3 or later; see
