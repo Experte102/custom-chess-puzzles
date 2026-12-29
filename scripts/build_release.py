@@ -92,23 +92,23 @@ def make_archive(folder: Path) -> Path:
 def check_archive(archive: Path) -> None:
     """Extract the finished archive elsewhere and run its smoke check."""
     with tempfile.TemporaryDirectory() as temp:
+        folder = Path(temp) / archive.name.removesuffix(".gz").rsplit(".", 1)[0]
         if sys.platform == "darwin":
             mount = Path(temp) / "mount"
-            (Path(temp) / "app").mkdir()
+            mount.mkdir()
+            folder.mkdir()
             attach = ["hdiutil", "attach", "-nobrowse", "-readonly", "-mountpoint", mount, archive]
             subprocess.run(attach, check=True)
             try:
                 subprocess.run(
-                    ["ditto", mount / f"{APP}.app", Path(temp) / "app" / f"{APP}.app"], check=True
+                    ["ditto", mount / f"{APP}.app", folder / f"{APP}.app"], check=True
                 )
             finally:
                 subprocess.run(["hdiutil", "detach", "-force", mount], check=True)
-                mount.rmdir()
         elif sys.platform == "win32":
             shutil.unpack_archive(archive, temp)
         else:
             shutil.unpack_archive(archive, temp, filter="data")
-        (folder,) = Path(temp).iterdir()
         program = {
             "win32": folder / f"{APP}.exe",
             "darwin": folder / f"{APP}.app" / "Contents" / "MacOS" / APP,
