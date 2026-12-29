@@ -40,6 +40,7 @@ This is a living guideline, not a contract. Requirements may change; update this
 - [024_installers.md](../tasks/024_installers.md) — M6.7 installers with menu entries.
 - [025_github_feedback.md](../tasks/025_github_feedback.md) — M6.8 feedback through GitHub issues.
 - [026_fullscreen_progress_ux.md](../tasks/026_fullscreen_progress_ux.md) — M6.1-M6.3, M6.6 full screen, progress tracking, and UX review.
+- [027_release_0_2_0.md](../tasks/027_release_0_2_0.md) — M6.7 release 0.2.0.
 
 ## Out of scope
 
