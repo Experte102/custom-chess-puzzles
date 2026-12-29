@@ -10,6 +10,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from .app import DesktopApp, missing_pygame_message, pygame_available, run
+from .sprites import PIECE_SYMBOLS
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,10 @@ def _smoke(db_path: Path | None = None) -> int:
             app._init_pygame()
             app.refresh_sets()
             app._draw()
+            for piece_type in PIECE_SYMBOLS:
+                for color in (True, False):
+                    if app.sprites.get(piece_type, color, 60) is None:
+                        raise FileNotFoundError("piece sprites are missing")
             pygame.display.flip()
     except Exception as exc:
         logger.exception("Desktop smoke failed")

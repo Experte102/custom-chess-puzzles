@@ -20,7 +20,7 @@ from chess_puzzles.core import stats as stats_core
 from chess_puzzles.data.repository import Database
 from chess_puzzles.desktop.analysis import AnalysisState, AnalysisView
 from chess_puzzles.desktop.engine import EngineAnalyzer
-from chess_puzzles.desktop.sprites import PieceSprites
+from chess_puzzles.desktop.sprites import SPRITES_DIR, PieceSprites, sprite_filename
 from chess_puzzles.desktop.widgets import (
     Button,
     TextEditor,
@@ -378,7 +378,7 @@ class DesktopApp(AnalysisView):
         }
 
     def init_db(self) -> None:
-        self.db.initialize()
+        self.db.initialize(self._draw_loading if self.screen else None)
         self.refresh_sets()
 
     def close(self) -> None:
@@ -740,6 +740,7 @@ class DesktopApp(AnalysisView):
 
         pygame.init()
         pygame.display.set_caption("Chess Puzzles - Woodpecker Trainer")
+        pygame.display.set_icon(pygame.image.load(str(SPRITES_DIR / sprite_filename(chess.KNIGHT, chess.WHITE))))
         self.screen = pygame.display.set_mode((self.width, self.height))
         self.clock = pygame.time.Clock()
         self.font = ui_font(22)
@@ -751,12 +752,12 @@ class DesktopApp(AnalysisView):
         pygame.key.set_repeat(*KEY_REPEAT_MS)
 
     def run(self) -> int:
-        self.init_db()
         try:
+            # The window comes first so the initial puzzle import is visible.
             self._init_pygame()
+            self.init_db()
         except Exception:
-            # allow import/smoke environments without display support
-            logger.exception("Failed to initialize pygame display")
+            logger.exception("Failed to start the desktop app")
             self.close()
             raise
         import pygame
@@ -771,6 +772,22 @@ class DesktopApp(AnalysisView):
         pygame.quit()
         self.close()
         return 0
+
+    def _draw_loading(self, loaded: int) -> None:
+        import pygame
+
+        pygame.event.pump()  # keeps the window responsive; events stay queued
+        self.screen.fill(self._color("bg"))
+        center = (self.width // 2, self.height // 2)
+        self._draw_text("Preparing puzzles…", center, font=self.font_mid, center=True)
+        self._draw_text(
+            f"{loaded:,} ready. This only happens after an install or update.",
+            (center[0], center[1] + 40),
+            font=self.font_small,
+            color=self._color("muted"),
+            center=True,
+        )
+        pygame.display.flip()
 
     # ---------------------- draw helpers ----------------------
     def _color(self, name: str):

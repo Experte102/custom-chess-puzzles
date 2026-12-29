@@ -7,6 +7,7 @@ import math
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -37,6 +38,21 @@ def find_engine() -> Path | None:
                 return path
     on_path = shutil.which("stockfish")
     return Path(on_path) if on_path else None
+
+
+def engine_environment() -> dict[str, str]:
+    """Return the environment for the engine process.
+
+    A packaged Linux app points LD_LIBRARY_PATH at its own libraries, which a
+    separately installed engine must not load.
+    """
+    env = dict(os.environ)
+    if getattr(sys, "frozen", False) and sys.platform.startswith("linux"):
+        original = env.pop("LD_LIBRARY_PATH_ORIG", None)
+        env.pop("LD_LIBRARY_PATH", None)
+        if original:
+            env["LD_LIBRARY_PATH"] = original
+    return env
 
 
 def format_score(score: chess.engine.Score) -> str:
@@ -115,6 +131,7 @@ class EngineAnalyzer:
             self.command,
             timeout=30,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            env=engine_environment(),
         )
         # Leave most of the machine free; analysis is background work.
         wanted = {"Threads": max(1, (os.cpu_count() or 2) // 4), "Hash": 128}
