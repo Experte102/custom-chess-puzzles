@@ -23,6 +23,8 @@ This is a living guideline, not a contract. Requirements may change; update this
   - Acceptance: every archive passes `--smoke` after extraction and includes a README and third-party licenses.
 - **M6.8 — Feedback.** Users can report problems, ideas, and puzzles through pre-filled GitHub issues.
   - Acceptance: the app sends nothing by itself; the user reviews and submits the issue in the browser.
+- [Done] **M6.9 — Timed rounds.** A collection can be practised in Woodpecker rounds: every puzzle once per round in the same order, with half the previous round's solving time as the target.
+  - Acceptance: tests cover order, misses, targets, continuing, and starting a round over; collections from older versions keep working unchanged.
 
 ## Related tasks
 
@@ -43,6 +45,7 @@ This is a living guideline, not a contract. Requirements may change; update this
 - [027_release_0_2_0.md](../tasks/027_release_0_2_0.md) — M6.7 release 0.2.0.
 - [028_update_check.md](../tasks/028_update_check.md) — M6.7 update notice and save protection.
 - [029_release_0_3_0.md](../tasks/029_release_0_3_0.md) — M6.7 release 0.3.0.
+- [030_timed_rounds.md](../tasks/030_timed_rounds.md) — M6.9 timed Woodpecker rounds.
 
 ## Out of scope
 
@@ -64,3 +67,4 @@ This is a living guideline, not a contract. Requirements may change; update this
 - 2026. 12. 29. — Version 10 (task 025): added M6.8 feedback on user request.
 - 2026. 12. 29. — Version 11 (task 026): the window scales and has full screen; progress counts solves in a row; starting over keeps past results; past puzzles open for analysis.
 - 2026. 12. 29. — Version 12 (task 028): update notice, backups before a new version uses the progress, and a save format number.
+- 2026. 12. 31. — Version 13 (task 030): added M6.9 timed rounds as a second way to repeat a collection.
