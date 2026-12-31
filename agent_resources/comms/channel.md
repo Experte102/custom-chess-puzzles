@@ -213,3 +213,9 @@ Use the message format in [README.md](README.md). Add a message when claiming a 
 - Context: M6.7, branch `task/028-update-check`
 - Message: `SAVE_FORMAT` in `chess_puzzles/__init__.py` tells versions whether they can open a database. Each release publishes `update.json` with its version and save format.
 - Action/Decision: Prefer changes that only add to the database. Raise `SAVE_FORMAT` only when older versions can no longer use it; they then refuse to open it, and the update notice warns first. v0.1.0 and v0.2.0 predate this check, so a first raise needs care for them.
+
+## 2026. 12. 31. - [030] -> [all] - timed rounds (task 030)
+- Status: Resolved
+- Context: M6.9, branch `task/030-timed-rounds`
+- Message: Collections have a `mode`: `mastery` (unchanged default) or `rounds`. The desktop app submits attempts through `core/rounds.submit_attempt`, which falls back to the mastery rules.
+- Action/Decision: New column `sets.mode` with a default, so `SAVE_FORMAT` stays 1. v0.3.0 opens such a database but treats a rounds collection as mastery with one solve. The legacy web UI does the same.
