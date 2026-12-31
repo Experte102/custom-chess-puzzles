@@ -14,8 +14,8 @@ All shapes are plain JSON-serializable dictionaries. Timestamps are ISO-8601 UTC
 ## TrainingSet
 
 - **Owner:** data adapter (task 002); created by web adapter (task 004)
-- **Shape:** `{"set_id": int | None, "name": str, "rating_min": int | None, "rating_max": int | None, "themes_any": list[str], "count": int, "seed": int, "mastery_target": int, "created_at": str}`
-- **Guarantees:** `count >= 1`, `mastery_target >= 1`, `seed` always present; `set_id` is `None` before persistence. Same spec over the same bundle yields the same puzzle selection.
+- **Shape:** `{"set_id": int | None, "name": str, "rating_min": int | None, "rating_max": int | None, "themes_any": list[str], "count": int, "seed": int, "mastery_target": int, "created_at": str, "mode": "mastery" | "rounds"}`
+- **Guarantees:** `mode` defaults to `"mastery"`; `"rounds"` sets have `mastery_target` 1; `count >= 1`, `mastery_target >= 1`, `seed` always present; `set_id` is `None` before persistence. Same spec over the same bundle yields the same puzzle selection.
 - **Consumers:** set builder, session start, stats.
 
 ## PuzzleProgress
@@ -51,6 +51,7 @@ All shapes are plain JSON-serializable dictionaries. Timestamps are ISO-8601 UTC
 - Apply `moves_uci[0]` to `fen` to get the player's starting position; the player then plays `moves_uci[1]`, `moves_uci[3]`, ... while the app applies `moves_uci[2]`, `moves_uci[4]`, ... automatically.
 - A puzzle is solved only if every player move matches the solution, except that for a mate-in-one any delivered checkmate counts as correct.
 - Any other player move is a failed attempt: reveal the solution, reset the correct streak to 0, and requeue the puzzle for a later point in the session.
+- In a timed round (`core/rounds.py`, set mode `"rounds"`) each puzzle comes once in a fixed order, so a failed puzzle is not requeued. One session is one round; a session with at least `count` attempts is a finished round. The round number and target time are derived from the finished sessions and copied to the session state as `round` and `target_ms`.
 
 ## Repository API (`src/chess_puzzles/data/repository.py`)
 
