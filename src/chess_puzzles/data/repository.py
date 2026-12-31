@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS sets (
     count INTEGER NOT NULL,
     seed INTEGER NOT NULL,
     mastery_target INTEGER NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    mode TEXT NOT NULL DEFAULT 'mastery'
 );
 CREATE TABLE IF NOT EXISTS progress (
     set_id INTEGER NOT NULL,
@@ -152,12 +153,21 @@ class Database:
         connection = self._require_connection()
         self._protect_save(connection)
         connection.executescript(SCHEMA)
+        self._add_set_mode(connection)
         self._import_bundle(connection, progress)
         with connection:
             connection.executemany(
                 "INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)",
                 [("save_format", str(SAVE_FORMAT)), ("app_version", __version__)],
             )
+
+    @staticmethod
+    def _add_set_mode(connection: sqlite3.Connection) -> None:
+        """Databases from before timed rounds lack the column; older versions ignore it."""
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(sets)")}
+        if "mode" not in columns:
+            with connection:
+                connection.execute("ALTER TABLE sets ADD COLUMN mode TEXT NOT NULL DEFAULT 'mastery'")
 
     def _protect_save(self, connection: sqlite3.Connection) -> None:
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -350,6 +360,7 @@ class Database:
             "seed": int(spec.get("seed", 0)),
             "mastery_target": int(spec.get("mastery_target", 1)),
             "created_at": spec.get("created_at") or _utc_now(),
+            "mode": spec.get("mode") or "mastery",
         }
         connection = self._require_connection()
         with connection:
@@ -357,10 +368,10 @@ class Database:
                 """
                 INSERT INTO sets (
                     set_id, name, rating_min, rating_max, themes_any, count, seed,
-                    mastery_target, created_at
+                    mastery_target, created_at, mode
                 ) VALUES (
                     :set_id, :name, :rating_min, :rating_max, :themes_any, :count,
-                    :seed, :mastery_target, :created_at
+                    :seed, :mastery_target, :created_at, :mode
                 )
                 ON CONFLICT(set_id) DO UPDATE SET
                     name = excluded.name,
@@ -370,7 +381,8 @@ class Database:
                     count = excluded.count,
                     seed = excluded.seed,
                     mastery_target = excluded.mastery_target,
-                    created_at = excluded.created_at
+                    created_at = excluded.created_at,
+                    mode = excluded.mode
                 """,
                 {**record, "themes_any": _dump(record["themes_any"])},
             )
@@ -396,6 +408,7 @@ class Database:
             "seed": row["seed"],
             "mastery_target": row["mastery_target"],
             "created_at": row["created_at"],
+            "mode": row["mode"],
         }
 
     def get_set(self, set_id: int) -> dict | None:
