@@ -18,12 +18,13 @@ from typing import Any
 import chess
 
 from chess_puzzles import __version__
-from chess_puzzles.core import mastery, validation
+from chess_puzzles.core import mastery, rounds, validation
 from chess_puzzles.data.repository import Database, NewerSaveError
 from chess_puzzles.desktop.analysis import AnalysisState, AnalysisView
 from chess_puzzles.desktop.canvas import HEIGHT, WIDTH, Canvas, ScaledFont
 from chess_puzzles.desktop.engine import EngineAnalyzer
 from chess_puzzles.desktop.feedback import feedback_url, open_url, puzzle_report_url
+from chess_puzzles.desktop.rounds_view import RoundsView
 from chess_puzzles.desktop.sprites import SPRITES_DIR, PieceSprites, sprite_filename
 from chess_puzzles.desktop.stats_view import CARDS_PER_PAGE, StatsView, describe_day
 from chess_puzzles.desktop.update import DOWNLOAD_PAGE, UpdateChecker
@@ -58,6 +59,11 @@ CONFIRM_TEXT = {  # action: (title, body, button label)
     "restart": (
         "Start over?",
         "Every puzzle goes back to zero solves. Your past results stay in the stats.",
+        "Start over",
+    ),
+    "restart_round": (
+        "Start this round over?",
+        "The round begins again with its first puzzle. Finished rounds and your stats stay.",
         "Start over",
     ),
     "update": (
@@ -138,9 +144,12 @@ def parse_required_int(text: str, field: str, *, minimum: int = 1) -> int:
 
 def build_set_spec(form: dict[str, str]) -> dict[str, Any]:
     count = parse_required_int(form.get("count", ""), "the number of puzzles", minimum=1)
-    mastery_target = parse_required_int(
-        form.get("mastery_target", ""), "how many solves in a row a puzzle needs", minimum=1
-    )
+    mode = form.get("mode") or rounds.MODE_MASTERY
+    mastery_target = 1
+    if mode != rounds.MODE_ROUNDS:
+        mastery_target = parse_required_int(
+            form.get("mastery_target", ""), "how many solves in a row a puzzle needs", minimum=1
+        )
     seed = parse_required_int(form.get("seed", "0"), "a seed", minimum=0)
     rating_min = parse_optional_int(form.get("rating_min", ""), "the minimum rating")
     rating_max = parse_optional_int(form.get("rating_max", ""), "the maximum rating")
@@ -154,6 +163,7 @@ def build_set_spec(form: dict[str, str]) -> dict[str, Any]:
         "count": count,
         "seed": seed,
         "mastery_target": mastery_target,
+        "mode": mode,
     }
 
 
@@ -316,7 +326,7 @@ class SolveState:
     awaiting_next: bool = False
 
 
-class DesktopApp(StatsView, AnalysisView):
+class DesktopApp(RoundsView, StatsView, AnalysisView):
     """Stateful pygame UI over the existing puzzle core/data layers."""
 
     def __init__(self, db_path: Path | None = None) -> None:
@@ -399,6 +409,7 @@ class DesktopApp(StatsView, AnalysisView):
             "themes": "",
             "seed": str(random.randint(0, 999999)),
             "mastery_target": "3",
+            "mode": rounds.MODE_MASTERY,
         }
 
     def init_db(self) -> None:
@@ -414,6 +425,9 @@ class DesktopApp(StatsView, AnalysisView):
     def refresh_sets(self) -> None:
         entries = []
         for spec in self.db.list_sets():
+            if rounds.is_rounds(spec):
+                entries.append(self._rounds_entry(spec))
+                continue
             progress = self.db.get_progress(spec["set_id"])
             entries.append(
                 {
@@ -478,15 +492,21 @@ class DesktopApp(StatsView, AnalysisView):
             puzzles = self.db.find_puzzles(training_set)
             if not puzzles:
                 raise ValueError("No puzzles match this collection's filters.")
-            prior = {item["puzzle_id"]: item for item in self.db.get_progress(set_id)}
-            state = mastery.create_session(
-                set_id=set_id,
-                mastery_target=training_set["mastery_target"],
-                puzzle_ids=[puzzle["puzzle_id"] for puzzle in puzzles],
-                seed=training_set["seed"],
-                started_at=now,
-                progress=prior,
-            )
+            puzzle_ids = [puzzle["puzzle_id"] for puzzle in puzzles]
+            if rounds.is_rounds(training_set):
+                history = self._round_history(training_set)
+                reset_set_progress(self.db, set_id)
+                state = rounds.create_round(set_id, puzzle_ids, history, now)
+            else:
+                prior = {item["puzzle_id"]: item for item in self.db.get_progress(set_id)}
+                state = mastery.create_session(
+                    set_id=set_id,
+                    mastery_target=training_set["mastery_target"],
+                    puzzle_ids=puzzle_ids,
+                    seed=training_set["seed"],
+                    started_at=now,
+                    progress=prior,
+                )
             if mastery.is_complete(state):
                 raise ValueError("You have mastered this collection. Choose Practise again to start over.")
             state["player_moves"] = []
@@ -653,7 +673,7 @@ class DesktopApp(StatsView, AnalysisView):
 
         solved = bool(result["solved"])
         duration_ms = elapsed_ms(state.get("attempt_started_at") or state.get("started_at"), now)
-        next_state = mastery.submit_attempt(
+        next_state = rounds.submit_attempt(
             state, puzzle["puzzle_id"], solved, player_moves, duration_ms, now
         )
         next_state["player_moves"] = []
@@ -697,6 +717,8 @@ class DesktopApp(StatsView, AnalysisView):
                 left = int(next_state["mastery_target"]) - entry["correct_streak"]
                 times = "once more" if left == 1 else f"{left} more times in a row"
                 self.solve.feedback_detail = f"Solve it {times} to master it."
+        if rounds.is_rounds(next_state):
+            self.solve.feedback_detail = self._round_feedback(next_state, solved)
         self.refresh_sets()
 
     def advance_after_attempt(self) -> None:
@@ -978,7 +1000,8 @@ class DesktopApp(StatsView, AnalysisView):
             if visible.height <= 0:
                 continue
             progress = entry["progress"]
-            mastered = progress["mastered"] >= progress["total"]
+            in_rounds = rounds.is_rounds(spec)
+            mastered = not in_rounds and progress["mastered"] >= progress["total"]
             hover = not mastered and visible.collidepoint(self._mouse())
             self._draw_panel(rect, self._color("panel2") if hover else None)
             themes = ", ".join(theme_label(t) for t in spec.get("themes_any") or []) or "Any theme"
@@ -997,7 +1020,7 @@ class DesktopApp(StatsView, AnalysisView):
             self._draw_progress_bar(bar, progress)
             note = f"last practised {describe_day(entry['last'])}" if entry["last"] else "not started"
             self._draw_text(
-                f"{self._progress_text(progress)}  ·  {note}",
+                f"{entry['text'] if in_rounds else self._progress_text(progress)}  ·  {note}",
                 (bar.right + 14, bar.centery - 11),
                 font=self.font_tiny,
                 color=self._color("muted"),
@@ -1007,6 +1030,8 @@ class DesktopApp(StatsView, AnalysisView):
             main = (rect.right - 246, y_button, 130, 42)
             if mastered:
                 row_buttons = [Button("Practise again", main, f"restart:{set_id}", primary=True)]
+            elif in_rounds and not progress["solves"]:
+                row_buttons = [Button(f"Start round {entry['round']}", main, f"open:{set_id}", primary=True)]
             elif not entry["last"]:
                 row_buttons = [Button("Start", main, f"open:{set_id}", primary=True)]
             else:
@@ -1067,6 +1092,8 @@ class DesktopApp(StatsView, AnalysisView):
 
         self.screen.dim(150)
         action, training_set = self.pending_confirm
+        if action == "restart" and rounds.is_rounds(training_set):
+            action = "restart_round"
         title, body, label = CONFIRM_TEXT[action]
         if action == "update" and self.updates.update.changes_saves:
             body = SAVE_WARNING
@@ -1250,10 +1277,15 @@ class DesktopApp(StatsView, AnalysisView):
             ("rating_min", "Minimum rating", (64, 334, 262, 42), "Any"),
             ("rating_max", "Maximum rating", (342, 334, 262, 42), "Any"),
         ]
+        in_rounds = rounds.is_rounds(self.new_form)
+        if in_rounds:
+            del fields[2]
+            self._text_rects.pop("mastery_target", None)
         for name, label, rect, placeholder in fields:
             self._draw_text(label, (rect[0], rect[1] - 27), font=self.font_small, color=self._color("muted"))
             self._draw_text_input(name, rect, placeholder)
 
+        buttons = self._mode_buttons()
         matches = self._match_count()
         wanted = int(self.new_form["count"] or 0)
         if matches == 0:
@@ -1265,7 +1297,9 @@ class DesktopApp(StatsView, AnalysisView):
         self._draw_text(note, (64, 400), font=self.font_small, color=color)
         target = int(self.new_form["mastery_target"] or 0)
         solves = min(matches, wanted) * target
-        if solves:
+        if in_rounds:
+            self._draw_rounds_help()
+        elif solves:
             times = "once" if target == 1 else f"{target} times in a row"
             self._draw_wrapped(
                 f"You master a puzzle by solving it {times}. The whole collection takes at least "
@@ -1276,7 +1310,7 @@ class DesktopApp(StatsView, AnalysisView):
                 self._color("muted"),
             )
 
-        buttons = [
+        buttons += [
             Button("Create and start", (40, 620, 180, 46), "create_set", primary=True),
             Button("Back", (232, 620, 110, 46), "back_home"),
         ]
@@ -1511,19 +1545,22 @@ class DesktopApp(StatsView, AnalysisView):
         small, muted = self.font_small, self._color("muted")
         self._draw_panel((700, 108, 540, 644))
 
-        progress = mastery.overall_progress(state["progress"].values(), target, len(state["progress"]))
-        self._draw_text("Progress", (px, 118))
-        self._draw_progress_bar(pygame.Rect(px, 152, width, 12), progress)
-        self._draw_text(self._progress_text(progress), (px, 172), font=small, color=muted, max_width=width)
-        streak = min(target, state["progress"][puzzle["puzzle_id"]]["correct_streak"])
-        label = self._draw_text("This puzzle", (px, 200), font=small, color=muted)
-        x = label.right + 18
-        if target <= 10:
-            for index in range(target):
-                filled = index < streak
-                self.screen.circle(self._color("ok" if filled else "muted"), (x, 213), 7, 0 if filled else 2)
-                x += 22
-        self._draw_text(f"{streak} of {target} in a row", (x, 200), font=small, color=muted)
+        if rounds.is_rounds(state):
+            self._draw_round_progress(state, px, width)
+        else:
+            progress = mastery.overall_progress(state["progress"].values(), target, len(state["progress"]))
+            self._draw_text("Progress", (px, 118))
+            self._draw_progress_bar(pygame.Rect(px, 152, width, 12), progress)
+            self._draw_text(self._progress_text(progress), (px, 172), font=small, color=muted, max_width=width)
+            streak = min(target, state["progress"][puzzle["puzzle_id"]]["correct_streak"])
+            label = self._draw_text("This puzzle", (px, 200), font=small, color=muted)
+            x = label.right + 18
+            if target <= 10:
+                for index in range(target):
+                    filled = index < streak
+                    self.screen.circle(self._color("ok" if filled else "muted"), (x, 213), 7, 0 if filled else 2)
+                    x += 22
+            self._draw_text(f"{streak} of {target} in a row", (x, 200), font=small, color=muted)
 
         white = board_orientation_for_puzzle(puzzle) == chess.WHITE
         kinds = {"success": "ok", "error": "err"}
@@ -1606,6 +1643,8 @@ class DesktopApp(StatsView, AnalysisView):
         summary = self.summary["summary"]
         tset = self.summary.get("training_set") or {}
         set_id = summary.get("set_id")
+        if rounds.is_rounds(tset):
+            return self._draw_round_summary(summary, tset)
         self._draw_header("Collection mastered", tset.get("name", ""))
         self._draw_tiles(
             [
@@ -1924,6 +1963,8 @@ class DesktopApp(StatsView, AnalysisView):
             return
         elif key == pygame.K_TAB:
             order = [*FORM_FIELDS, "themes"]
+            if rounds.is_rounds(self.new_form):
+                order.remove("mastery_target")
             step = -1 if mods & pygame.KMOD_SHIFT else 1
             if self.form_focus in order:
                 self._focus(order[(order.index(self.form_focus) + step) % len(order)])
@@ -1985,6 +2026,10 @@ class DesktopApp(StatsView, AnalysisView):
             self.screen_name = "home"
         elif name == "create_set":
             self.create_collection()
+        elif name == "mode":
+            self.new_form["mode"] = arg
+            if self.form_focus == "mastery_target":
+                self._focus("count")
         elif name == "theme_dropdown":
             self._open_dropdown()
         elif name == "theme_remove":
